@@ -1,0 +1,50 @@
+{
+  "_note": "SAMPLE ONLY. These fake records are not loaded automatically. Create them through the administrator UI; never use sample passwords or real employee data in a public repository.",
+  "shifts": [
+    {
+      "id": "day",
+      "name": "Day shift",
+      "startTime": "08:00",
+      "endTime": "16:00",
+      "graceMinutes": 10,
+      "absentAfterMinutes": 120,
+      "halfDayHours": 4
+    },
+    {
+      "id": "evening",
+      "name": "Evening shift",
+      "startTime": "16:00",
+      "endTime": "00:00",
+      "graceMinutes": 10,
+      "absentAfterMinutes": 120,
+      "halfDayHours": 4
+    }
+  ],
+  "employeeInvitations": [
+    {
+      "email": "alex.sample@example.invalid",
+      "employeeId": "SAMPLE-001",
+      "fullName": "Alex Sample",
+      "department": "Assembly",
+      "designation": "Line Operator",
+      "shiftId": "day",
+      "joiningDate": "2026-01-05",
+      "active": true
+    },
+    {
+      "email": "jamie.sample@example.invalid",
+      "employeeId": "SAMPLE-002",
+      "fullName": "Jamie Sample",
+      "department": "Quality",
+      "designation": "Quality Inspector",
+      "shiftId": "evening",
+      "joiningDate": "2026-02-02",
+      "active": true
+    }
+  ],
+  "factorySettings": {
+    "workingDays": [1, 2, 3, 4, 5, 6],
+    "attendanceMode": "standard",
+    "station": null
+  }
+}

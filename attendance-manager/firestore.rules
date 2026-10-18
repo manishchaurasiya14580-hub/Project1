@@ -1,0 +1,439 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function employeeAccount() {
+      return signedIn();
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && 'isAdmin' in request.auth.token
+        && request.auth.token.isAdmin == true;
+    }
+
+    function isManager() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && employeeProfile(request.auth.uid).active == true
+        && employeeProfile(request.auth.uid).role == 'manager';
+    }
+
+    function managerDepartment() {
+      return employeeProfile(request.auth.uid).department;
+    }
+
+    function canManageDepartment(department) {
+      return isAdmin() || (isManager() && managerDepartment() == department);
+    }
+
+    function canManageEmployeeRecord(department, uid) {
+      return isAdmin() || (isManager()
+        && (managerDepartment() == department || employeeProfile(uid).department == managerDepartment()));
+    }
+
+    function factoryDate(value) {
+      let localTime = value + duration.value(330, 'm');
+      let month = localTime.month() < 10 ? '0' + string(localTime.month()) : string(localTime.month());
+      let day = localTime.day() < 10 ? '0' + string(localTime.day()) : string(localTime.day());
+      return string(localTime.year()) + '-' + month + '-' + day;
+    }
+
+    function attendanceRecordId(uid, value) {
+      return uid + '_' + string(value.year())
+        + '_' + string(value.month())
+        + '_' + string(value.day());
+    }
+
+    function effectiveShift(uid, date) {
+      let assignmentPath = /databases/$(database)/documents/shiftAssignments/$(uid + '_' + date);
+      return exists(assignmentPath)
+        ? get(assignmentPath).data.shiftId
+        : employeeProfile(uid).shiftId;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function employeeProfile(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    match /users/{uid} {
+      allow get: if isAdmin() || (signedIn() && isOwner(uid));
+      allow list: if isAdmin() || (signedIn()
+        && resource.data.department == employeeProfile(request.auth.uid).department);
+      allow create: if signedIn()
+        && isOwner(uid)
+        && !isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'employeeId', 'fullName', 'department', 'designation',
+          'shiftId', 'joiningDate', 'active', 'role', 'createdBy', 'createdAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.employeeId is string
+        && request.resource.data.employeeId.size() >= 3
+        && request.resource.data.employeeId.size() <= 30
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() > 0
+        && request.resource.data.fullName.size() <= 90
+        && request.resource.data.department == 'General'
+        && request.resource.data.designation == 'Employee'
+        && request.resource.data.shiftId is string
+        && (request.resource.data.shiftId == ''
+          || exists(/databases/$(database)/documents/shifts/$(request.resource.data.shiftId)))
+        && request.resource.data.joiningDate is string
+        && request.resource.data.active == true
+        && request.resource.data.role == 'employee'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp;
+      allow update: if isAdmin()
+        || (isOwner(uid)
+          && employeeProfile(uid).active == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelationship'
+          ])
+          && request.resource.data.emergencyContactName is string
+          && request.resource.data.emergencyContactName.size() <= 90
+          && request.resource.data.emergencyContactPhone is string
+          && request.resource.data.emergencyContactPhone.size() <= 25
+          && request.resource.data.emergencyContactRelationship is string
+          && request.resource.data.emergencyContactRelationship.size() <= 40);
+      allow delete: if false;
+
+      match /pushTokens/{tokenId} {
+        allow get, list, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && (isAdmin() || employeeProfile(uid).active == true)
+          && request.resource.data.keys().hasOnly(['token', 'createdAt', 'userAgent'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 0
+          && request.resource.data.token.size() <= 4096
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.userAgent is string
+          && request.resource.data.userAgent.size() <= 250;
+        allow update: if false;
+      }
+
+      match /notifications/{notificationId} {
+        allow get, list: if isOwner(uid);
+        allow update: if isOwner(uid)
+          && resource.data.readAt == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && request.resource.data.readAt == request.time;
+        allow create, delete: if false;
+      }
+    }
+
+    match /shifts/{shiftId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.name is string
+        && request.resource.data.startTime is string
+        && request.resource.data.endTime is string
+        && request.resource.data.graceMinutes is int
+        && request.resource.data.absentAfterMinutes is int
+        && request.resource.data.halfDayHours is int
+        && request.resource.data.halfDayHours >= 1
+        && request.resource.data.halfDayHours <= 12;
+      allow delete: if false;
+    }
+
+    match /settings/factory {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /emergencyContacts/{uid} {
+      allow get: if isAdmin() || isOwner(uid);
+      allow list: if isAdmin();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'relationship', 'phone', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 90
+        && request.resource.data.relationship is string
+        && request.resource.data.relationship.size() >= 1
+        && request.resource.data.relationship.size() <= 40
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^[+0-9() .-]{7,25}$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /attendance/{recordId} {
+      allow get: if isAdmin()
+        // A first check-in transaction must read today's own document before creating it.
+        || (employeeAccount() && recordId == attendanceRecordId(request.auth.uid, request.time))
+        || (signedIn() && request.auth.uid.matches('^[A-Za-z0-9]+$')
+          && recordId.matches('^' + request.auth.uid + '_[0-9]{4}_[0-9]{1,2}_[0-9]{1,2}$'))
+        || (employeeAccount() && resource.data.uid == request.auth.uid)
+        || (isManager() && (resource.data.department == managerDepartment()
+          || employeeProfile(resource.data.uid).department == managerDepartment()));
+      allow list: if isAdmin()
+        || (employeeAccount() && resource.data.uid == request.auth.uid)
+        || (isManager() && (resource.data.department == managerDepartment()
+          || employeeProfile(resource.data.uid).department == managerDepartment()));
+      allow create: if employeeAccount()
+        && !isAdmin()
+        && request.resource.data.uid == request.auth.uid
+        && employeeProfile(request.auth.uid).active == true
+        && employeeProfile(request.auth.uid).department == request.resource.data.department
+        && factoryDate(request.time) == request.resource.data.workDate
+        && effectiveShift(request.auth.uid, request.resource.data.workDate) == request.resource.data.shiftId
+        && exists(/databases/$(database)/documents/shifts/$(request.resource.data.shiftId))
+        && request.resource.data.dayYear == request.time.year()
+        && request.resource.data.dayMonth == request.time.month()
+        && request.resource.data.dayOfMonth == request.time.day()
+        && recordId == request.auth.uid
+          + '_' + string(request.time.year())
+          + '_' + string(request.time.month())
+          + '_' + string(request.time.day())
+        && request.resource.data.keys().hasOnly([
+          'uid', 'dayYear', 'dayMonth', 'dayOfMonth', 'shiftId', 'workDate', 'department', 'checkIn', 'checkOut', 'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.checkIn == request.time
+        && request.resource.data.checkOut == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if employeeAccount()
+        && !isAdmin()
+        && resource.data.uid == request.auth.uid
+        && resource.data.checkIn is timestamp
+        && resource.data.checkOut == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOut', 'updatedAt'])
+        && request.resource.data.checkOut == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.time > resource.data.checkIn
+        || (canManageEmployeeRecord(resource.data.department, resource.data.uid)
+          && (!isManager() || resource.data.uid != request.auth.uid)
+          && resource.data.checkOut is timestamp
+          && !('overtimeApproval' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'overtimeApproval', 'overtimeReviewedBy', 'overtimeReviewedAt'
+          ])
+          && request.resource.data.overtimeApproval in ['approved', 'rejected']
+          && request.resource.data.overtimeReviewedBy == request.auth.uid
+          && request.resource.data.overtimeReviewedAt == request.time);
+      allow delete: if false;
+    }
+
+    match /shiftAssignments/{assignmentId} {
+      allow get: if isAdmin()
+        || (signedIn() && request.auth.uid.matches('^[A-Za-z0-9]+$')
+          && assignmentId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        || (signedIn() && resource.data.uid == request.auth.uid)
+        || (employeeAccount() && resource.data.department == employeeProfile(request.auth.uid).department)
+        || (isManager() && resource.data.department == managerDepartment());
+      allow list: if isAdmin()
+        || (isManager() && resource.data.department == managerDepartment());
+      allow create: if signedIn()
+        && (isAdmin() || (isManager() && request.resource.data.department == managerDepartment()))
+        && assignmentId == request.resource.data.uid + '_' + request.resource.data.date
+        && request.resource.data.keys().hasOnly(['uid', 'department', 'date', 'shiftId', 'requestId', 'updatedAt'])
+        && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.shiftId is string
+        && existsAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId))
+        && getAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId)).data.status == 'approved'
+        && getAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId)).data.department == request.resource.data.department
+        && getAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId)).data.date == request.resource.data.date
+        && ((getAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId)).data.fromUid == request.resource.data.uid
+          && getAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId)).data.toShiftId == request.resource.data.shiftId)
+          || (getAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId)).data.toUid == request.resource.data.uid
+            && getAfter(/databases/$(database)/documents/shiftSwaps/$(request.resource.data.requestId)).data.fromShiftId == request.resource.data.shiftId));
+      allow update, delete: if false;
+    }
+
+
+    match /leaveRequests/{requestId} {
+      allow get, list: if isAdmin()
+        || (employeeAccount() && resource.data.uid == request.auth.uid)
+        || (isManager() && (resource.data.department == managerDepartment()
+          || employeeProfile(resource.data.uid).department == managerDepartment()));
+      allow create: if employeeAccount()
+        && !isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'employeeName', 'department', 'leaveType', 'startDate', 'endDate', 'reason',
+          'status', 'createdAt', 'reviewedBy', 'reviewedAt'
+        ])
+        && employeeProfile(request.auth.uid).active == true
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.employeeName == employeeProfile(request.auth.uid).fullName
+        && request.resource.data.department == employeeProfile(request.auth.uid).department
+        && request.resource.data.status == 'pending'
+        && request.resource.data.startDate is string
+        && request.resource.data.endDate is string
+        && request.resource.data.leaveType in ['Annual leave', 'Sick leave', 'Personal leave', 'Unpaid leave']
+        && request.resource.data.startDate <= request.resource.data.endDate
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.reviewedBy == null
+        && request.resource.data.reviewedAt == null;
+      allow update: if canManageEmployeeRecord(resource.data.department, resource.data.uid)
+        && (!isManager() || resource.data.uid != request.auth.uid)
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /corrections/{requestId} {
+      allow get, list: if isAdmin()
+        || (employeeAccount() && resource.data.uid == request.auth.uid)
+        || (isManager() && (resource.data.department == managerDepartment()
+          || employeeProfile(resource.data.uid).department == managerDepartment()));
+      allow create: if employeeAccount()
+        && !isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'employeeName', 'department', 'shiftId', 'date', 'requestedCheckIn',
+          'requestedCheckOut', 'requestedCheckOutDate', 'reason', 'status', 'createdAt',
+          'reviewedBy', 'reviewedAt'
+        ])
+        && employeeProfile(request.auth.uid).active == true
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.employeeName == employeeProfile(request.auth.uid).fullName
+        && request.resource.data.department == employeeProfile(request.auth.uid).department
+        && request.resource.data.shiftId == effectiveShift(request.auth.uid, request.resource.data.date)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.requestedCheckIn is string
+        && request.resource.data.requestedCheckOut is string
+        && (request.resource.data.requestedCheckIn.size() > 0 || request.resource.data.requestedCheckOut.size() > 0)
+        && request.resource.data.requestedCheckOutDate is string
+        && (request.resource.data.requestedCheckOutDate == ''
+          || request.resource.data.requestedCheckOutDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.reviewedBy == null
+        && request.resource.data.reviewedAt == null;
+      allow update: if canManageEmployeeRecord(resource.data.department, resource.data.uid)
+        && (!isManager() || resource.data.uid != request.auth.uid)
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /shiftSwaps/{swapId} {
+      allow get, list: if isAdmin()
+        || (signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid))
+        || (isManager() && resource.data.department == managerDepartment());
+      allow create: if signedIn()
+        && !isAdmin()
+        && employeeProfile(request.auth.uid).active == true
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'toUid', 'fromName', 'toName', 'department', 'date', 'fromShiftId',
+          'toShiftId', 'status', 'createdAt', 'peerAcceptedAt', 'reviewedBy', 'reviewedAt'
+        ])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && employeeProfile(request.resource.data.toUid).active == true
+        && request.resource.data.department == employeeProfile(request.auth.uid).department
+        && request.resource.data.department == employeeProfile(request.resource.data.toUid).department
+        && request.resource.data.fromName == employeeProfile(request.auth.uid).fullName
+        && request.resource.data.toName == employeeProfile(request.resource.data.toUid).fullName
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.date >= factoryDate(request.time)
+        && request.resource.data.fromShiftId == effectiveShift(request.auth.uid, request.resource.data.date)
+        && request.resource.data.toShiftId == effectiveShift(request.resource.data.toUid, request.resource.data.date)
+        && request.resource.data.fromShiftId != request.resource.data.toShiftId
+        && request.resource.data.status == 'pending_peer'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.peerAcceptedAt == null
+        && request.resource.data.reviewedBy == null
+        && request.resource.data.reviewedAt == null;
+      allow update: if signedIn()
+        && resource.data.status == 'pending_peer'
+        && request.auth.uid == resource.data.toUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'peerAcceptedAt'])
+        && request.resource.data.status in ['pending', 'declined']
+        && request.resource.data.peerAcceptedAt == request.time
+        || (canManageDepartment(resource.data.department)
+          && (!isManager() || (request.auth.uid != resource.data.fromUid && request.auth.uid != resource.data.toUid))
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt == request.time
+          && (request.resource.data.status != 'approved'
+            || (resource.data.date >= factoryDate(request.time)
+              && existsAfter(/databases/$(database)/documents/shiftAssignments/$(resource.data.fromUid + '_' + resource.data.date))
+              && existsAfter(/databases/$(database)/documents/shiftAssignments/$(resource.data.toUid + '_' + resource.data.date))
+              && getAfter(/databases/$(database)/documents/shiftAssignments/$(resource.data.fromUid + '_' + resource.data.date)).data.requestId == swapId
+              && getAfter(/databases/$(database)/documents/shiftAssignments/$(resource.data.toUid + '_' + resource.data.date)).data.requestId == swapId)));
+      allow delete: if false;
+    }
+
+    match /incidents/{incidentId} {
+      allow get, list: if isAdmin()
+        || (signedIn() && resource.data.uid == request.auth.uid)
+        || (isManager() && (resource.data.department == managerDepartment()
+          || employeeProfile(resource.data.uid).department == managerDepartment()));
+      allow create: if signedIn()
+        && !isAdmin()
+        && employeeProfile(request.auth.uid).active == true
+        && request.resource.data.keys().hasOnly([
+          'uid', 'employeeName', 'department', 'category', 'incidentDate', 'description',
+          'status', 'createdAt', 'reviewedBy', 'reviewedAt', 'reviewerNote'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.employeeName == employeeProfile(request.auth.uid).fullName
+        && request.resource.data.department == employeeProfile(request.auth.uid).department
+        && request.resource.data.category in ['Safety', 'Equipment', 'Injury', 'Facility', 'Other']
+        && request.resource.data.incidentDate is string
+        && request.resource.data.incidentDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 1
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.reviewedBy == null
+        && request.resource.data.reviewedAt == null
+        && request.resource.data.reviewerNote == '';
+      allow update: if canManageEmployeeRecord(resource.data.department, resource.data.uid)
+        && (!isManager() || resource.data.uid != request.auth.uid)
+        && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'reviewedBy', 'reviewedAt', 'reviewerNote'
+        ])
+        && request.resource.data.status == 'resolved'
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.reviewerNote is string
+        && request.resource.data.reviewerNote.size() <= 500;
+      allow delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if (isAdmin() || (isManager() && request.resource.data.department == managerDepartment()))
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

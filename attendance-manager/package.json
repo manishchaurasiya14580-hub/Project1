@@ -1,0 +1,13 @@
+{
+  "name": "forgepoint-factory-attendance",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Secure Firebase attendance manager for small factory teams.",
+  "scripts": {
+    "set-admin": "node scripts/set-admin.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
