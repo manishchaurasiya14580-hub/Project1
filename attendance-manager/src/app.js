@@ -132,6 +132,8 @@ function bindShowcaseInteractions(root = document) {
     });
   });
   root.querySelectorAll("[data-lightbox-src]").forEach((card) => {
+    if (card.dataset.lbBound) return;
+    card.dataset.lbBound = "1";
     const open = () => {
       const waNumber = activeWhatsAppNumber();
       openPhotoLightbox({
@@ -149,6 +151,21 @@ function bindShowcaseInteractions(root = document) {
       }
     });
   });
+  const visitForm = root.querySelector("#home-visit-form");
+  if (visitForm && !visitForm.dataset.bound) {
+    visitForm.dataset.bound = "1";
+    visitForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const values = new FormData(visitForm);
+      const name = String(values.get("customerName") || "").trim();
+      const phone = String(values.get("customerPhone") || "").trim();
+      const service = String(values.get("serviceType") || "Modular Kitchen / Custom Furniture");
+      const address = String(values.get("address") || "").trim();
+      const msg = `Hello Aone Sharma Furniture,\nI want to book a Home Visit / Custom Furniture Quote.\nName: ${name}\nPhone: ${phone}\nService: ${service}\nLocation / Address: ${address}`;
+      window.open(whatsAppUrl(activeWhatsAppNumber(), msg), "_blank", "noopener,noreferrer");
+      showToast("Opening WhatsApp to confirm your home visit booking.");
+    });
+  }
 }
 
 function enhanceAuth3d() {
@@ -693,7 +710,23 @@ const hindiTranslations = {
   "Encrypted": "सुरक्षित एन्क्रिप्टेड",
   "GPS Ready": "GPS तैयार",
   "3D SIGNATURE CRAFT": "3D सिग्नेचर क्राफ्ट",
-  "Solid Teak · Walnut · Brass": "सॉलिड सागवान · वॉलनट · ब्रास"
+  "Solid Teak · Walnut · Brass": "सॉलिड सागवान · वॉलनट · ब्रास",
+  "ALL FURNITURE & HOME SERVICE": "सभी फर्नीचर और होम सर्विस",
+  "Custom Furniture & On-Site Home Service": "कस्टम फर्नीचर और घर पर जाकर सेवा",
+  "Modular kitchens built in your room, custom beds, bedside tables, almirahs, and doorstep home visits.": "आपके कमरे में जाकर मॉड्यूलर किचन, बेड, बेडसाइड टेबल, अलमारी और होम विज़िट की संपूर्ण सेवा।",
+  "Modular Kitchen (On-Site)": "मॉड्यूलर किचन (घर पर फिटिंग)",
+  "Complete room-site measurement, custom cabinets, brass hardware & fitting.": "कमरे पर जाकर माप, कस्टम कैबिनेट, ब्रास हार्डवेयर और पूरी फिटिंग।",
+  "Beds & Bedside Tables": "बेड और बेडसाइड टेबल",
+  "Solid walnut & teak king/queen beds with matching side tables and storage.": "सॉलिड वॉलनट व सागवान के बेड और मैचिंग साइड टेबल।",
+  "Almirah & Wardrobes": "अलमारी और वार्डरोब",
+  "Floor-to-ceiling sliding & hinged almirahs with warm LED & brass frames.": "फ्लोर-टू-सीलिंग स्लाइडिंग व हिंग्ड अलमारी, ब्रास फ्रेम और LED लाइट के साथ।",
+  "Home Visit & Fitting Service": "होम विज़िट और फिटिंग सेवा",
+  "Doorstep measurement, material swatches, custom design, repair & installation.": "घर आकर माप, सैंपल दिखाना, कस्टम डिज़ाइन, रिपेयर और इंस्टॉलेशन।",
+  "Book a Free Home Visit": "घर पर विज़िट बुक करें",
+  "Share your room location and service needed — we confirm directly on WhatsApp.": "अपना पता और काम चुनें — हम सीधे WhatsApp पर समय कन्फ़र्म करेंगे।",
+  "Book Home Visit on WhatsApp": "WhatsApp पर होम विज़िट बुक करें",
+  "FACTORY & CRAFTSMANSHIP": "फ़ैक्टरी और कारीगरी",
+  "Complete furniture work under one roof — tap any item to inquire on WhatsApp": "एक ही छत के नीचे फर्नीचर का पूरा काम — किसी भी आइटम पर क्लिक करके WhatsApp पर पूछें"
 };
 const translationMap = new Map(Object.entries(hindiTranslations));
 const phraseTranslationEntries = Object.entries(hindiTranslations)
@@ -976,8 +1009,48 @@ const BRAND_LOGO_3D_PRINT = `${window.location.origin}/icons/aone-512.png?v=2026
 
 function factoryShowcaseSection(compact = false) {
   const waNumber = activeWhatsAppNumber();
-  const quoteHref = whatsAppUrl(waNumber, "Hello Aone Sharma Furniture, I would like a quote for custom furniture.");
-  const cards = [
+  const quoteHref = whatsAppUrl(waNumber, "Hello Aone Sharma Furniture, I would like a quote for custom furniture / home visit.");
+  const serviceCards = [
+    {
+      tag: "MODULAR KITCHEN",
+      title: "Modular Kitchen (On-Site)",
+      copy: "Complete room-site measurement, custom cabinets, brass hardware & fitting.",
+      src: "./assets/service-kitchen.jpg"
+    },
+    {
+      tag: "BEDROOM",
+      title: "Beds & Bedside Tables",
+      copy: "Solid walnut & teak king/queen beds with matching side tables and storage.",
+      src: "./assets/service-bedroom.jpg"
+    },
+    {
+      tag: "ALMIRAH",
+      title: "Almirah & Wardrobes",
+      copy: "Floor-to-ceiling sliding & hinged almirahs with warm LED & brass frames.",
+      src: "./assets/service-almirah.jpg"
+    },
+    {
+      tag: "HOME SERVICE",
+      title: "Home Visit & Fitting Service",
+      copy: "Doorstep measurement, material swatches, custom design, repair & installation.",
+      src: "./assets/service-home-visit.jpg"
+    }
+  ];
+  const allWorkItems = [
+    "Modular Kitchen",
+    "King & Queen Beds",
+    "Bedside Tables",
+    "Almirah / Wardrobe",
+    "Sofa Sets",
+    "Dining Tables",
+    "TV Units",
+    "Study & Office Tables",
+    "Doors & Frames",
+    "Custom Room Interiors",
+    "Repair & Polish",
+    "On-Site Home Visit"
+  ];
+  const factoryCards = [
     {
       tag: "CNC LINE",
       title: "Precision CNC Production",
@@ -997,27 +1070,65 @@ function factoryShowcaseSection(compact = false) {
       src: "./assets/factory-showroom.jpg"
     }
   ];
-  return `<section class="factory-showcase ${compact ? "is-compact" : ""}" aria-label="Aone Sharma Furniture manufacturing and showroom showcase">
+  const renderCard = (card) => `<article class="showcase-card" role="button" tabindex="0" data-lightbox-src="${card.src}" data-lightbox-title="${escapeHtml(card.title)}" data-lightbox-copy="${escapeHtml(card.copy)}" aria-label="Preview ${escapeHtml(card.title)}">
+    <div class="showcase-media">
+      <img src="${card.src}" alt="${escapeHtml(card.title)}" loading="lazy" decoding="async">
+      <span class="showcase-tag">${escapeHtml(card.tag)}</span>
+      <span class="showcase-zoom-hint">⤢</span>
+    </div>
+    <div class="showcase-body">
+      <h3>${escapeHtml(card.title)}</h3>
+      <p>${escapeHtml(card.copy)}</p>
+    </div>
+  </article>`;
+
+  const homeVisitBooking = compact ? "" : `
+    <div class="home-visit-banner">
+      <div class="home-visit-copy">
+        <div class="eyebrow">DOORSTEP HOME SERVICE · +91 70500 07624</div>
+        <h3>Book a Free Home Visit</h3>
+        <p>Share your room location and service needed — we confirm directly on WhatsApp.</p>
+      </div>
+      <form id="home-visit-form" class="home-visit-form">
+        <input name="customerName" type="text" maxlength="80" placeholder="Your name" required>
+        <input name="customerPhone" type="tel" maxlength="20" placeholder="Mobile number" required>
+        <select name="serviceType" aria-label="Select furniture service">
+          <option value="Modular Kitchen (On-Site)">Modular Kitchen (On-Site)</option>
+          <option value="Bed & Bedside Tables">Bed &amp; Bedside Tables</option>
+          <option value="Almirah & Wardrobe">Almirah &amp; Wardrobe</option>
+          <option value="Full Room / Home Furniture">Full Room / Home Furniture</option>
+          <option value="Repair, Polish & Home Service">Repair, Polish &amp; Home Service</option>
+        </select>
+        <input name="address" type="text" maxlength="160" placeholder="City / Area / Room details" required>
+        <button type="submit" class="button primary wa-bot-btn">Book Home Visit on WhatsApp</button>
+      </form>
+    </div>`;
+
+  return `<section class="factory-showcase ${compact ? "is-compact" : ""}" aria-label="Aone Sharma Furniture services, home visits, and manufacturing showcase">
     <div class="showcase-header">
       <div>
-        <div class="eyebrow">MANUFACTURING &amp; SHOWROOM</div>
-        <h2>Crafted inside Aone Sharma Furniture</h2>
-        <p>Precision 3D woodworking, heritage joinery, and bespoke furniture built by our people.</p>
+        <div class="eyebrow">ALL FURNITURE &amp; HOME SERVICE</div>
+        <h2>Custom Furniture &amp; On-Site Home Service</h2>
+        <p>Modular kitchens built in your room, custom beds, bedside tables, almirahs, and doorstep home visits.</p>
       </div>
       <a class="button primary showcase-wa-cta" href="${escapeHtml(quoteHref)}" target="_blank" rel="noopener noreferrer">Order Custom Furniture on WhatsApp</a>
     </div>
+    <div class="showcase-grid service-grid-4">
+      ${serviceCards.map(renderCard).join("")}
+    </div>
+    <div class="all-work-strip">
+      <p class="all-work-label">Complete furniture work under one roof — tap any item to inquire on WhatsApp</p>
+      <div class="all-work-chips">
+        ${allWorkItems.map((item) => `<a class="work-chip" href="${escapeHtml(whatsAppUrl(waNumber, `Hello Aone Sharma Furniture, I want details & pricing for: ${item}.`))}" target="_blank" rel="noopener noreferrer">${escapeHtml(item)}</a>`).join("")}
+      </div>
+    </div>
+    ${homeVisitBooking}
+    <div class="showcase-subhead">
+      <div class="eyebrow">FACTORY &amp; CRAFTSMANSHIP</div>
+      <h3>Crafted inside Aone Sharma Furniture</h3>
+    </div>
     <div class="showcase-grid">
-      ${cards.map((card) => `<article class="showcase-card" role="button" tabindex="0" data-lightbox-src="${card.src}" data-lightbox-title="${escapeHtml(card.title)}" data-lightbox-copy="${escapeHtml(card.copy)}" aria-label="Preview ${escapeHtml(card.title)}">
-        <div class="showcase-media">
-          <img src="${card.src}" alt="${escapeHtml(card.title)}" loading="lazy" decoding="async">
-          <span class="showcase-tag">${escapeHtml(card.tag)}</span>
-          <span class="showcase-zoom-hint">⤢</span>
-        </div>
-        <div class="showcase-body">
-          <h3>${escapeHtml(card.title)}</h3>
-          <p>${escapeHtml(card.copy)}</p>
-        </div>
-      </article>`).join("")}
+      ${factoryCards.map(renderCard).join("")}
     </div>
   </section>`;
 }
