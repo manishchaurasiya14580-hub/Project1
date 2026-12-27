@@ -3049,3 +3049,69 @@ html.theme-dark .showcase-subhead .eyebrow {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Profile Photos (Gmail Auto-Sync & Admin Photo Upload) + ID Card Portrait
+   ========================================================================== */
+
+.avatar.has-photo {
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid rgba(230, 180, 117, 0.55);
+  background: #0d2b30;
+}
+.avatar.has-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.activity-avatar.has-photo {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 50%;
+}
+.id-avatar {
+  overflow: hidden;
+}
+.id-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.admin-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.admin-photo-row .profile-avatar {
+  width: 78px;
+  height: 78px;
+  flex: 0 0 78px;
+  font-size: 24px;
+}
+.admin-photo-controls b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--text);
+}
+.admin-photo-controls small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.admin-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.photo-upload-btn {
+  cursor: pointer;
+}

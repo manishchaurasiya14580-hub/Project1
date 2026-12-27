@@ -133,12 +133,32 @@ export function openPhotoLightbox({ src, title, copy, waHref }) {
 // 8. In-Page Dual-Face Employee ID Card Modal (Zero popups, CSP-safe Print/PDF + Instant PNG Download)
 function loadImg(src) {
   return new Promise((resolve) => {
+    if (!src) { resolve(null); return; }
     const img = new Image();
-    img.crossOrigin = "anonymous";
+    if (/^https:\/\//i.test(src)) {
+      img.crossOrigin = "anonymous";
+      img.referrerPolicy = "no-referrer";
+    }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+function drawCircleCover(ctx, img, cx, cy, radius) {
+  const sw = img.naturalWidth || img.width;
+  const sh = img.naturalHeight || img.height;
+  if (!sw || !sh) return false;
+  const size = Math.min(sw, sh);
+  const sx = (sw - size) / 2;
+  const sy = (sh - size) / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(img, sx, sy, size, size, cx - radius, cy - radius, radius * 2, radius * 2);
+  ctx.restore();
+  return true;
 }
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
@@ -167,7 +187,8 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   ctx.fillStyle = "#edf2f2";
   ctx.fillRect(0, 0, width, height);
 
-  const [logoImg, qrImg] = await Promise.all([loadImg(logoUrl), loadImg(qrUrl)]);
+  const photoUrl = employee.photoURL || "";
+  const [logoImg, qrImg, photoImg] = await Promise.all([loadImg(logoUrl), loadImg(qrUrl), loadImg(photoUrl)]);
   const cardW = 640;
   const cardH = 976;
   const topY = 52;
@@ -238,7 +259,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   ctx.font = "bold 17px Arial, sans-serif";
   ctx.fillText("OFFICIAL STAFF IDENTITY CARD", frontX + cardW / 2, topY + 226);
 
-  // Avatar circle overlapping header
+  // Avatar circle overlapping header (real Gmail/Admin photo with initials fallback)
   const avX = frontX + cardW / 2;
   const avY = topY + 318;
   ctx.beginPath();
@@ -248,12 +269,17 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   avGrad.addColorStop(1, "#0e3f46");
   ctx.fillStyle = avGrad;
   ctx.fill();
+  const drewPhoto = photoImg ? drawCircleCover(ctx, photoImg, avX, avY, 72) : false;
+  if (!drewPhoto) {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 48px Arial, sans-serif";
+    ctx.fillText(initials, avX, avY + 17);
+  }
+  ctx.beginPath();
+  ctx.arc(avX, avY, 76, 0, Math.PI * 2);
   ctx.lineWidth = 8;
   ctx.strokeStyle = "#ffffff";
   ctx.stroke();
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 48px Arial, sans-serif";
-  ctx.fillText(initials, avX, avY + 17);
 
   ctx.fillStyle = "#0e3036";
   ctx.font = "bold 36px Arial, sans-serif";
@@ -378,7 +404,24 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   ctx.restore();
 
   const fileSlug = String(employee.employeeId || employee.fullName || "staff").replace(/[^A-Za-z0-9_-]+/g, "-");
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  let blob = null;
+  try {
+    blob = await new Promise((resolve, reject) => {
+      try {
+        canvas.toBlob((result) => resolve(result), "image/png");
+      } catch (err) {
+        reject(err);
+      }
+    });
+  } catch {
+    // If remote image tainted the canvas, retry cleanly without the external photo.
+    if (employee.photoURL && /^https:\/\//i.test(employee.photoURL)) {
+      return downloadIdCardPng({
+        employee: { ...employee, photoURL: "" },
+        shiftName, company, emergencyContact, logoUrl, qrUrl
+      });
+    }
+  }
   if (!blob) throw new Error("Could not generate ID card image.");
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -404,6 +447,9 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
   const phoneDisplay = company.phone || "+91 70500 07624";
   const companyLine = [company.address, phoneDisplay].filter(Boolean).join(" · ");
 
+  const validPhoto = /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(employee.photoURL || "")
+    ? employee.photoURL
+    : "";
   const dialog = document.createElement("dialog");
   dialog.id = "aone-id-card-dialog";
   dialog.className = "aone-id-dialog";
@@ -427,7 +473,7 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
             <h3>AONE SHARMA FURNITURE</h3>
             <p>Official Staff Identity Card</p>
           </div>
-          <div class="id-avatar">${safeEscape(initials)}</div>
+          <div class="id-avatar">${validPhoto ? `<img class="id-avatar-img" src="${safeEscape(validPhoto)}" alt="${safeEscape(employee.fullName || "Employee")}" referrerpolicy="no-referrer">` : safeEscape(initials)}</div>
           <div class="id-front-body">
             <h4>${safeEscape(employee.fullName || "Employee")}</h4>
             <p class="id-role">${safeEscape(employee.designation || "Employee")}</p>
@@ -464,6 +510,11 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
     dialog.close();
     dialog.remove();
   };
+  const avatarImg = dialog.querySelector(".id-avatar-img");
+  avatarImg?.addEventListener("error", () => {
+    const parent = avatarImg.parentElement;
+    if (parent) parent.textContent = initials;
+  });
   dialog.querySelector(".id-close-btn").addEventListener("click", closeDialog);
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) closeDialog();

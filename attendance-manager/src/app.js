@@ -75,6 +75,29 @@ document.documentElement.classList.toggle("theme-dark", state.theme === "dark");
 const DEFAULT_WHATSAPP_NUMBER = "917050007624";
 const activeWhatsAppNumber = () => state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || DEFAULT_WHATSAPP_NUMBER;
 
+const validPhotoUrl = (url = "") => {
+  const s = String(url || "").trim();
+  return (/^https:\/\//i.test(s) && s.length <= 600) || /^data:image\/(jpeg|png|webp);base64,/.test(s) ? s : "";
+};
+const currentAdminPhotoUrl = () => validPhotoUrl(state.settings?.adminPhotoURL || (state.admin ? state.user?.photoURL : "") || "");
+function avatarMarkup(name = "", photoUrl = "", extraClass = "") {
+  const safeName = String(name || "User");
+  const initials = safeName.split(/\s+/).map((part) => part[0] || "").slice(0, 2).join("").toUpperCase() || "U";
+  const src = validPhotoUrl(photoUrl);
+  if (src) {
+    return `<span class="avatar ${extraClass} has-photo" data-initials="${escapeHtml(initials)}"><img src="${escapeHtml(src)}" alt="${escapeHtml(safeName)}" referrerpolicy="no-referrer" loading="lazy"></span>`;
+  }
+  return `<span class="avatar ${extraClass}">${escapeHtml(initials)}</span>`;
+}
+document.addEventListener("error", (event) => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement)) return;
+  const host = img.closest(".avatar.has-photo");
+  if (!host) return;
+  host.classList.remove("has-photo");
+  host.textContent = host.dataset.initials || "U";
+}, true);
+
 function ensureWhatsAppSupportFab() {
   try {
     let fab = document.querySelector("#wa-support-fab");
@@ -1740,8 +1763,10 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
       const availableShifts = await getDocs(collection(db, "shifts"));
       const shiftId = availableShifts.docs[0]?.id || "";
       const fullName = state.user.displayName?.trim() || email.split("@")[0] || phoneNumber;
+      const authPhoto = validPhotoUrl(state.user.photoURL || "");
       await setDoc(doc(db, "users", state.user.uid), {
         uid: state.user.uid, email, ...(phoneNumber ? { phoneNumber } : {}),
+        ...(authPhoto && /^https:\/\//i.test(authPhoto) ? { photoURL: authPhoto } : {}),
         employeeId: `EMP-${state.user.uid.slice(0, 8).toUpperCase()}`,
         fullName, department: "General", designation: "Employee",
         shiftId, joiningDate: todayKey(), active: true, role: "employee",
@@ -1750,7 +1775,16 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
     }
     const activeProfile = await getDoc(doc(db, "users", state.user.uid));
     if (!activeProfile.exists() || activeProfile.data().active !== true) throw new Error("Your employee account is not active. Contact your administrator.");
-    state.profile = { id: activeProfile.id, ...activeProfile.data() };
+    const latestAuthPhoto = validPhotoUrl(state.user.photoURL || "");
+    const syncedProfile = { id: activeProfile.id, ...activeProfile.data() };
+    if (latestAuthPhoto && /^https:\/\//i.test(latestAuthPhoto) && syncedProfile.photoURL !== latestAuthPhoto) {
+      syncedProfile.photoURL = latestAuthPhoto;
+      updateDoc(doc(db, "users", state.user.uid), {
+        photoURL: latestAuthPhoto,
+        updatedAt: serverTimestamp()
+      }).catch((err) => console.warn("Could not sync Google profile photo.", err));
+    }
+    state.profile = syncedProfile;
     state.manager = state.profile.role === "manager";
     const employeeQuery = getDocs(query(collection(db, "users"), where("department", "==", state.profile.department), orderBy("fullName")));
     const assignmentId = `${state.user.uid}_${factoryLocalTime().date}`;
@@ -2167,7 +2201,7 @@ function renderWorkspace() {
         <header class="topbar">
           <button id="menu-toggle" class="icon-button mobile-menu" aria-label="Open menu">${icons.menu}</button>
           <div class="breadcrumb"><span>Workspace</span><i>/</i><b>${nav.find(([id]) => id === state.page)?.[1] || "Overview"}</b></div>
-          <div class="topbar-right">${languageButton()}<button id="theme-toggle" class="button outline theme-toggle" type="button">${state.theme === "dark" ? "Light mode" : "Dark mode"}</button><button id="install-app" class="button outline install-shortcut">${isStandaloneApp() ? "App installed" : "Install app"}</button><span class="live-indicator"><i></i> System operational</span><span class="top-divider"></span><div class="user-chip"><div class="avatar">${escapeHtml(firstName.slice(0, 1).toUpperCase())}</div><div><b>${escapeHtml(profile.fullName)}</b><small>${state.admin ? "Administrator" : state.manager ? "Department manager" : escapeHtml(profile.designation || "Employee")}</small></div><span class="chevron">⌄</span></div></div>
+          <div class="topbar-right">${languageButton()}<button id="theme-toggle" class="button outline theme-toggle" type="button">${state.theme === "dark" ? "Light mode" : "Dark mode"}</button><button id="install-app" class="button outline install-shortcut">${isStandaloneApp() ? "App installed" : "Install app"}</button><span class="live-indicator"><i></i> System operational</span><span class="top-divider"></span><div class="user-chip">${avatarMarkup(profile.fullName, state.admin ? currentAdminPhotoUrl() : (state.profile?.photoURL || state.user?.photoURL || ""))}<div><b>${escapeHtml(profile.fullName)}</b><small>${state.admin ? "Administrator" : state.manager ? "Department manager" : escapeHtml(profile.designation || "Employee")}</small></div><span class="chevron">⌄</span></div></div>
         </header>
         <main class="page-content">${pageMarkup()}</main>
         <footer class="page-footer"><span>© ${new Date().getFullYear()} Aone Sharma Furniture</span><span>Built for safer, simpler shift management</span></footer>
@@ -2395,7 +2429,7 @@ function adminOverview() {
     ? `<div class="table-wrap"><table><thead><tr><th>Department</th><th>Headcount</th><th>Present</th></tr></thead><tbody>${departments.map(([name, counts]) => `<tr><td>${escapeHtml(name)}</td><td>${counts.headcount}</td><td><span class="roster-present">${counts.present}</span></td></tr>`).join("")}</tbody></table></div>`
     : emptyState("No departments yet", "Active departments will appear here.", icons.people);
   const recentActivity = activityEvents.length
-    ? `<div class="recent-activity-list">${activityEvents.map(({ employee, action, at, status }) => `<article class="recent-activity-item"><span class="activity-avatar">${escapeHtml(employee.fullName?.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "—")}</span><div class="activity-copy"><p><b>${escapeHtml(employee.fullName || "Employee")}</b> ${action.toLowerCase()}</p><small>${escapeHtml(employee.department || "Unassigned")} · ${timeLabel(Timestamp.fromDate(at))}</small></div><span class="activity-status">${status ? escapeHtml(status) : "On shift"}</span></article>`).join("")}</div>`
+    ? `<div class="recent-activity-list">${activityEvents.map(({ employee, action, at, status }) => `<article class="recent-activity-item">${avatarMarkup(employee.fullName || "Employee", employee.photoURL || "", "activity-avatar")}<div class="activity-copy"><p><b>${escapeHtml(employee.fullName || "Employee")}</b> ${action.toLowerCase()}</p><small>${escapeHtml(employee.department || "Unassigned")} · ${timeLabel(Timestamp.fromDate(at))}</small></div><span class="activity-status">${status ? escapeHtml(status) : "On shift"}</span></article>`).join("")}</div>`
     : emptyState("No recent activity", "Check-ins and check-outs will appear here.", icons.clock);
   const monthCards = [
     ["Present", monthlySummary.present, icons.check],
@@ -2449,8 +2483,7 @@ function adminOverview() {
 
 function employeeCell(employee) {
   const name = employee?.fullName || "Former employee";
-  const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
-  return `<span class="person-cell"><span class="avatar small">${escapeHtml(initials)}</span><span><b>${escapeHtml(name)}</b><small>${escapeHtml(employee?.employeeId || "")}</small></span></span>`;
+  return `<span class="person-cell">${avatarMarkup(name, employee?.photoURL || "", "small")}<span><b>${escapeHtml(name)}</b><small>${escapeHtml(employee?.employeeId || "")}</small></span></span>`;
 }
 
 function badge(status) {
@@ -2844,7 +2877,21 @@ function settingsPage() {
   const holidays = Array.isArray(state.settings?.holidays) ? [...state.settings.holidays].sort((a, b) => a.date.localeCompare(b.date)) : [];
   const company = state.settings?.company || {};
   const geofence = state.settings?.geofence || {};
-  return `${headerBlock("FACTORY CONFIGURATION", "Settings", "Configure shifts, working days, holidays, geofence and company details.")}
+  const adminName = state.user?.displayName || state.user?.email?.split("@")[0] || "Administrator";
+  const adminPhoto = currentAdminPhotoUrl();
+  return `${headerBlock("FACTORY CONFIGURATION", "Settings", "Configure shifts, working days, holidays, geofence, admin photo and company details.")}
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Administrator profile photo &amp; ID card</h2><p>Upload your photo (auto-resized for free Firestore storage). Shown in the top bar and Admin ID card.</p></div><button type="button" class="button outline" id="print-admin-id-card">${icons.download} Print Admin ID Card</button></div>
+      <div class="admin-photo-row">
+        ${avatarMarkup(adminName, adminPhoto, "profile-avatar")}
+        <div class="admin-photo-controls">
+          <b>${escapeHtml(adminName)}</b>
+          <small>${escapeHtml(state.user?.email || "Administrator")}</small>
+          <div class="admin-photo-actions">
+            <label class="button primary small photo-upload-btn" for="admin-photo-input">Upload photo<input id="admin-photo-input" type="file" accept="image/*" hidden></label>
+            ${adminPhoto ? `<button type="button" class="button outline small" id="remove-admin-photo">Remove photo</button>` : ""}
+          </div>
+        </div>
+      </div></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Company &amp; WhatsApp details</h2><p>Displayed automatically on printed salary slips, staff ID cards and WhatsApp quotes.</p></div></div>
       <form id="company-settings-form" class="form-grid">
         <label class="field-full">Factory address<input name="address" maxlength="180" placeholder="Industrial Area, Plot No. ..." value="${escapeHtml(company.address || "")}"></label>
@@ -3158,7 +3205,7 @@ function profilePage() {
   const profile = state.profile;
   const contact = state.emergencyContacts.find((item) => item.id === state.user.uid) || {};
   return `${headerBlock("YOUR DETAILS", "My profile", "Your employee information is managed by your factory administrator.", `<button type="button" class="button outline" id="print-my-id-card">${icons.download} Print ID Card</button>`)}
-    <section class="panel profile-card"><div class="profile-hero"><div class="avatar profile-avatar">${escapeHtml(profile.fullName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase())}</div><div><h2>${escapeHtml(profile.fullName)}</h2><p>${escapeHtml(profile.designation)} · ${escapeHtml(profile.department)}</p></div>${badge(profile.active ? "Active" : "Inactive")}</div>
+    <section class="panel profile-card"><div class="profile-hero">${avatarMarkup(profile.fullName, profile.photoURL || state.user?.photoURL || "", "profile-avatar")}<div><h2>${escapeHtml(profile.fullName)}</h2><p>${escapeHtml(profile.designation)} · ${escapeHtml(profile.department)}</p></div>${badge(profile.active ? "Active" : "Inactive")}</div>
     <div class="profile-details"><div><small>EMPLOYEE ID</small><b>${escapeHtml(profile.employeeId)}</b></div><div><small>WORK EMAIL</small><b>${escapeHtml(profile.email)}</b></div><div><small>DEPARTMENT</small><b>${escapeHtml(profile.department)}</b></div><div><small>SHIFT TODAY</small><b>${escapeHtml(selectedShift(state.effectiveShiftId || profile.shiftId)?.name || "Not assigned")}</b></div><div><small>JOINING DATE</small><b>${dateLabel(profile.joiningDate)}</b></div></div></section>
     <section class="panel request-form-panel"><h2>Emergency contact</h2><p>This information is private to you and factory administrators.</p><form id="emergency-contact-form" class="form-grid"><label>Contact name<input name="name" required maxlength="90" value="${escapeHtml(contact.name || "")}"></label><label>Relationship<input name="relationship" required maxlength="40" value="${escapeHtml(contact.relationship || "")}"></label><label>Phone number<input name="phone" type="tel" required maxlength="25" pattern="[+0-9() .-]{7,25}" value="${escapeHtml(contact.phone || "")}"></label><div class="field-full"><button class="button primary" type="submit">Save emergency contact</button></div></form></section>`;
 }
@@ -3207,6 +3254,9 @@ function bindPageActions() {
   document.querySelectorAll("[data-print-salary]").forEach((button) => button.addEventListener("click", () => printSalarySlip(button.dataset.printSalary)));
   document.querySelectorAll("[data-wa-salary]").forEach((button) => button.addEventListener("click", () => shareSalaryWhatsApp(button.dataset.waSalary)));
   document.querySelector("#company-settings-form")?.addEventListener("submit", saveCompanySettings);
+  document.querySelector("#admin-photo-input")?.addEventListener("change", uploadAdminPhoto);
+  document.querySelector("#remove-admin-photo")?.addEventListener("click", removeAdminPhoto);
+  document.querySelector("#print-admin-id-card")?.addEventListener("click", printAdminIdCard);
   document.querySelector("#holiday-form")?.addEventListener("submit", addHoliday);
   document.querySelectorAll("[data-delete-holiday]").forEach((button) => button.addEventListener("click", () => deleteHoliday(button.dataset.deleteHoliday)));
   document.querySelector("#geofence-form")?.addEventListener("submit", saveGeofenceSettings);
@@ -4060,7 +4110,7 @@ function exportPayrollCsv() {
 
 function printEmployeeIdCard(uid) {
   const employee = uid === state.user.uid && state.profile
-    ? state.profile
+    ? { ...state.profile, photoURL: state.profile.photoURL || state.user?.photoURL || "" }
     : state.employees.find((item) => item.id === uid);
   if (!employee) return;
   const contact = state.emergencyContacts.find((item) => item.id === uid) || employee.emergencyContact || null;
@@ -4071,6 +4121,93 @@ function printEmployeeIdCard(uid) {
     emergencyContact: contact
   });
   if (!opened) showToast("Allow pop-ups to print the ID card.", "error");
+}
+
+function printAdminIdCard() {
+  if (!state.admin) return;
+  const adminName = state.user?.displayName || state.user?.email?.split("@")[0] || "Administrator";
+  openPrintableIdCard({
+    employee: {
+      fullName: adminName,
+      employeeId: "ADMIN-001",
+      department: "Management",
+      designation: "Administrator / Owner",
+      joiningDate: todayKey(),
+      active: true,
+      photoURL: currentAdminPhotoUrl()
+    },
+    shiftName: "All Shifts",
+    company: state.settings?.company || {},
+    emergencyContact: {
+      name: adminName,
+      phone: state.settings?.company?.phone || "+91 70500 07624",
+      relationship: "Owner / Admin"
+    }
+  });
+}
+
+function resizeImageToDataUrl(file, size = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Selected file is not a valid image."));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL("image/jpeg", 0.80));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadAdminPhoto(event) {
+  if (!state.admin) return;
+  const file = event.currentTarget.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/")) {
+    showToast("Choose a valid image file (JPG, PNG, or WebP).", "error");
+    return;
+  }
+  setBusy(true);
+  try {
+    const dataUrl = await resizeImageToDataUrl(file, 256);
+    if (dataUrl.length > 150000) throw new Error("Image is too large after compression. Try a smaller photo.");
+    await setDoc(doc(db, "settings", "factory"), { ...state.settings, adminPhotoURL: dataUrl, updatedAt: serverTimestamp() });
+    state.settings = { ...state.settings, adminPhotoURL: dataUrl };
+    await audit("settings.adminPhoto.updated", "settings", "factory");
+    showToast("Admin photo updated.");
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function removeAdminPhoto() {
+  if (!state.admin || !window.confirm("Remove the saved administrator photo?")) return;
+  setBusy(true);
+  try {
+    await setDoc(doc(db, "settings", "factory"), { ...state.settings, adminPhotoURL: "", updatedAt: serverTimestamp() });
+    state.settings = { ...state.settings, adminPhotoURL: "" };
+    await audit("settings.adminPhoto.removed", "settings", "factory");
+    showToast("Admin photo removed.");
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
 }
 
 async function saveCompanySettings(event) {
