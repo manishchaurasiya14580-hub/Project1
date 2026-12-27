@@ -2182,3 +2182,376 @@ html.theme-dark .anniversary-chip {
     align-items: flex-start;
   }
 }
+
+/* ==========================================================================
+   In-Page Printable/Downloadable Dual-Face ID Card & WhatsApp Support Bot
+   ========================================================================== */
+
+.aone-id-dialog {
+  width: min(860px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100vh - 28px);
+  padding: 0;
+  border: 1px solid rgba(230, 180, 117, 0.36);
+  border-radius: 24px;
+  background: var(--surface-solid);
+  color: var(--text);
+  box-shadow: var(--elev-3);
+  overflow: auto;
+}
+.aone-id-dialog::backdrop {
+  background: rgba(5, 16, 20, 0.72);
+  backdrop-filter: blur(8px);
+}
+.aone-id-dialog[open] {
+  animation: planeEnter3d 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.id-modal-shell {
+  padding: 20px 22px 26px;
+}
+.id-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.id-modal-bar h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+.id-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.id-sheet-print {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 22px;
+  padding: 18px;
+  border-radius: 18px;
+  background: #edf2f2;
+}
+html.theme-dark .id-sheet-print {
+  background: #0d1d21;
+}
+
+.id-card-face {
+  width: 320px;
+  min-height: 490px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #ffffff;
+  color: #14282c;
+  border: 1px solid #bfd0d2;
+  box-shadow: 0 16px 34px rgba(10, 34, 38, 0.16);
+  display: flex;
+  flex-direction: column;
+}
+.id-front-head {
+  position: relative;
+  padding: 22px 20px 30px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(145deg, #0c282e 0%, #14545d 60%, #1c1915 100%);
+}
+.id-front-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #c88a4b, #f0cfa1, #2fb5ab);
+}
+.id-logo {
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  border: 2px solid #e6b475;
+  object-fit: cover;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.34);
+}
+.id-front-head h3 {
+  margin: 10px 0 3px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  font-family: var(--font-display);
+}
+.id-front-head p {
+  margin: 0;
+  color: #f0cfa1;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.id-avatar {
+  position: relative;
+  z-index: 2;
+  width: 84px;
+  height: 84px;
+  margin: -28px auto 12px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #176d78, #0e3f46);
+  border: 4px solid #fff;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  box-shadow: 0 8px 18px rgba(14, 63, 70, 0.22);
+}
+.id-front-body {
+  padding: 0 22px 18px;
+  text-align: center;
+  flex: 1;
+}
+.id-front-body h4 {
+  margin: 0;
+  color: #0e3036;
+  font-size: 20px;
+  font-family: var(--font-display);
+}
+.id-role {
+  margin: 4px 0 14px;
+  color: #176d78;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.id-meta {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e2ecec;
+  text-align: left;
+  font-size: 12px;
+}
+.id-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.id-meta span { color: #667d81; }
+.id-meta b { color: #122b30; }
+.id-front-foot {
+  margin-top: auto;
+  padding: 12px 16px;
+  background: #f3f7f7;
+  border-top: 1px solid #e2ecec;
+  text-align: center;
+  color: #176d78;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.id-back-head {
+  padding: 16px 20px;
+  background: #0e3036;
+  color: #f0cfa1;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.id-back-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex: 1;
+  gap: 12px;
+}
+.id-qr {
+  width: 146px;
+  height: 146px;
+  padding: 9px;
+  border-radius: 14px;
+  border: 1px solid #d4e2e3;
+  background: #fff;
+}
+.id-back-note {
+  margin: 0;
+  color: #546a6f;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.id-back-meta {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #e1ecec;
+  background: #f5f9f9;
+  text-align: left;
+  font-size: 11px;
+  display: grid;
+  gap: 3px;
+}
+.id-back-meta small {
+  color: #698084;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.id-back-meta b { color: #122b30; }
+.id-sign {
+  margin-top: auto;
+  width: 100%;
+  padding-top: 22px;
+  border-top: 1px dashed #9fb2b5;
+  color: #53696e;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* WhatsApp Support Bot Banner & Floating FAB */
+.wa-bot-panel {
+  margin-bottom: 16px;
+  border-color: rgba(24, 152, 92, 0.30) !important;
+  background: linear-gradient(125deg, rgba(232, 250, 240, 0.88), rgba(255, 255, 255, 0.90)) !important;
+}
+html.theme-dark .wa-bot-panel {
+  border-color: rgba(45, 212, 134, 0.28) !important;
+  background: linear-gradient(125deg, rgba(16, 56, 38, 0.72), rgba(16, 30, 34, 0.88)) !important;
+}
+.wa-bot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.wa-bot-top h2 {
+  margin: 4px 0 4px;
+  font-family: var(--font-display);
+  font-size: 19px;
+}
+.wa-bot-top p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.wa-bot-btn {
+  text-decoration: none;
+  white-space: nowrap;
+  background: linear-gradient(135deg, #25d366 0%, #128c7e 100%) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 4px 0 #0c5e54, 0 12px 24px -6px rgba(18, 140, 126, 0.45) !important;
+}
+.wa-bot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.wa-bot-chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(18, 140, 126, 0.28);
+  background: rgba(255, 255, 255, 0.86);
+  color: #0f685d;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.16s ease, background 0.18s ease;
+}
+.wa-bot-chip:hover {
+  transform: translateY(-2px);
+  background: #e5faf0;
+}
+html.theme-dark .wa-bot-chip {
+  background: rgba(16, 44, 38, 0.85);
+  color: #79f2be;
+  border-color: rgba(45, 212, 134, 0.34);
+}
+
+.wa-support-fab {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: linear-gradient(135deg, #25d366 0%, #128c7e 100%);
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 4px 0 #0a584f, 0 14px 28px rgba(10, 88, 79, 0.42);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.wa-support-fab svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+.wa-support-fab:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 0 #0a584f, 0 18px 34px rgba(10, 88, 79, 0.50);
+}
+.wa-support-fab:active {
+  transform: translateY(2px);
+}
+
+@media (max-width: 650px) {
+  .wa-support-fab {
+    right: 14px;
+    bottom: 14px;
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+}
+
+/* Dedicated @media print rule so ID Card prints cleanly without popups */
+@media print {
+  body.printing-id-card > *:not(#aone-id-card-dialog) {
+    display: none !important;
+  }
+  body.printing-id-card .aone-id-dialog {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+  body.printing-id-card .aone-id-dialog::backdrop {
+    display: none !important;
+  }
+  body.printing-id-card .id-modal-bar {
+    display: none !important;
+  }
+  body.printing-id-card .id-sheet-print {
+    background: #fff !important;
+    padding: 0 !important;
+    gap: 20px !important;
+  }
+  body.printing-id-card .id-card-face {
+    box-shadow: none !important;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .wa-support-fab {
+    display: none !important;
+  }
+}

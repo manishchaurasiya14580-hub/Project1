@@ -72,6 +72,25 @@ const state = {
   emailAddress: "", employeeProfileName: ""
 };
 document.documentElement.classList.toggle("theme-dark", state.theme === "dark");
+function ensureWhatsAppSupportFab() {
+  let fab = document.querySelector("#wa-support-fab");
+  const waNumber = activeWhatsAppNumber();
+  const who = state.profile ? `${state.profile.fullName} (${state.profile.employeeId})` : "Visitor";
+  const href = whatsAppUrl(waNumber, `Hello Aone Sharma Furniture Support,\nFrom: ${who}\nI need help with attendance / furniture inquiry.`);
+  if (!fab) {
+    fab = document.createElement("a");
+    fab.id = "wa-support-fab";
+    fab.className = "wa-support-fab";
+    fab.target = "_blank";
+    fab.rel = "noopener noreferrer";
+    fab.setAttribute("aria-label", "WhatsApp Support +91 70500 07624");
+    fab.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.46 15.05L2 22l5.1-1.52A9.9 9.9 0 1 0 12.04 2Zm0 18.08a8.18 8.18 0 0 1-4.17-1.14l-.3-.18-3.03.9.91-2.95-.2-.31a8.18 8.18 0 1 1 6.8 3.68Zm4.48-6.13c-.24-.12-1.45-.72-1.67-.8s-.39-.12-.55.12-.64.8-.78.97-.29.18-.53.06a6.7 6.7 0 0 1-1.97-1.22 7.36 7.36 0 0 1-1.36-1.7c-.14-.24-.01-.37.1-.49.11-.11.25-.29.37-.43s.16-.25.24-.41.04-.31-.02-.43-.55-1.33-.76-1.82c-.2-.48-.4-.41-.55-.42h-.47a.9.9 0 0 0-.65.31 2.74 2.74 0 0 0-.86 2.04 4.78 4.78 0 0 0 1 2.53 10.95 10.95 0 0 0 4.19 3.7 14 14 0 0 0 1.4.52 3.38 3.38 0 0 0 1.54.1 2.52 2.52 0 0 0 1.65-1.17 2.05 2.05 0 0 0 .14-1.17c-.06-.11-.22-.17-.47-.29Z"/></svg><span>WhatsApp</span>`;
+    document.body.append(fab);
+  }
+  fab.href = href;
+}
+
+ensureWhatsAppSupportFab();
 initTilt3d();
 setAmbientTheme(state.theme === "dark");
 
@@ -649,7 +668,15 @@ const hindiTranslations = {
   "Print ID Card": "आईडी कार्ड प्रिंट करें",
   "Export Payroll CSV": "पेरोल CSV निर्यात करें",
   "Approve all pending": "सभी लंबित स्वीकृत करें",
-  "Share on WhatsApp": "WhatsApp पर भेजें"
+  "Share on WhatsApp": "WhatsApp पर भेजें",
+  "WhatsApp Support Bot": "WhatsApp सहायता बॉट",
+  "Chat on WhatsApp": "WhatsApp पर चैट करें",
+  "Download PNG": "PNG डाउनलोड करें",
+  "Print / Save PDF": "प्रिंट / PDF सेव करें",
+  "Attendance / Check-in help": "उपस्थिति / चेक-इन सहायता",
+  "Salary / Advance query": "वेतन / एडवांस पूछताछ",
+  "Leave / Shift swap help": "छुट्टी / शिफ़्ट बदलाव सहायता",
+  "Login / Password issue": "लॉगिन / पासवर्ड समस्या"
 };
 const translationMap = new Map(Object.entries(hindiTranslations));
 const phraseTranslationEntries = Object.entries(hindiTranslations)
@@ -930,8 +957,11 @@ const setBusy = (busy) => {
 
 const BRAND_LOGO_3D_PRINT = `${window.location.origin}/icons/aone-512.png?v=20261227-2`;
 
+const DEFAULT_WHATSAPP_NUMBER = "917050007624";
+const activeWhatsAppNumber = () => state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || DEFAULT_WHATSAPP_NUMBER;
+
 function factoryShowcaseSection(compact = false) {
-  const waNumber = state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || "";
+  const waNumber = activeWhatsAppNumber();
   const quoteHref = whatsAppUrl(waNumber, "Hello Aone Sharma Furniture, I would like a quote for custom furniture.");
   const cards = [
     {
@@ -1952,6 +1982,7 @@ function renderWorkspace() {
   document.querySelector("#sidebar-scrim").addEventListener("click", () => document.querySelector("#sidebar").classList.remove("open"));
   bindPageActions();
   bindShowcaseInteractions(appRoot);
+  ensureWhatsAppSupportFab();
   startLiveShiftTimer();
   unmountAuthScene();
   setAmbientTheme(state.theme === "dark");
@@ -2387,7 +2418,35 @@ function supportPage() {
   const emptyMessages = chat && state.supportMessages.length === 0
     ? emptyState("No support messages yet", "Send a message to start the conversation.", icons.support)
     : !chat ? emptyState("Select an employee conversation", "Choose an employee from the inbox to read and reply.", icons.support) : "";
+  const supportWaNumber = activeWhatsAppNumber();
+  const supportSender = state.admin
+    ? "Admin"
+    : `${state.profile?.fullName || "Employee"} (${state.profile?.employeeId || "ID"}, ${state.profile?.department || "General"})`;
+  const supportWaHref = whatsAppUrl(
+    supportWaNumber,
+    `Hello Aone Sharma Furniture Support,\nFrom: ${supportSender}\nI need help with my attendance / account.`
+  );
+  const botTopics = [
+    ["Attendance / Check-in help", "Attendance / Check-in issue"],
+    ["Salary / Advance query", "Salary slip / Advance query"],
+    ["Leave / Shift swap help", "Leave request / Shift swap help"],
+    ["Login / Password issue", "Login / Password reset issue"]
+  ];
+  const whatsappBotBanner = `<section class="panel wa-bot-panel">
+    <div class="wa-bot-top">
+      <div>
+        <div class="eyebrow">INSTANT WHATSAPP HELP</div>
+        <h2>WhatsApp Support Bot · +91 70500 07624</h2>
+        <p>${state.admin ? "Employees can reach your WhatsApp support directly with one tap." : "Tap any topic below to instantly message Aone Sharma Furniture Support on WhatsApp."}</p>
+      </div>
+      <a class="button primary wa-bot-btn" href="${escapeHtml(supportWaHref)}" target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a>
+    </div>
+    <div class="wa-bot-chips">
+      ${botTopics.map(([label, topic]) => `<a class="wa-bot-chip" href="${escapeHtml(whatsAppUrl(supportWaNumber, `Hello Aone Sharma Furniture Support,\nFrom: ${supportSender}\nTopic: ${topic}\nPlease assist me.`))}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`).join("")}
+    </div>
+  </section>`;
   return `${headerBlock(state.admin ? "EMPLOYEE SUPPORT" : "GET HELP", title, description)}
+    ${whatsappBotBanner}
     <section class="support-layout ${state.admin ? "admin-support" : "employee-support"}">
       ${inbox}
       <div class="support-conversation panel">
@@ -2862,7 +2921,7 @@ function printSalarySlip(slipId) {
   const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
     .format(new Date(`${slip.month}-01T12:00:00+05:30`));
   const company = state.settings?.company || {};
-  const companyMeta = [company.address, company.phone ? `Ph: ${company.phone}` : "", company.gst ? `GSTIN: ${company.gst}` : ""].filter(Boolean).join(" · ");
+  const companyMeta = [company.address, `Ph: ${company.phone || "+91 70500 07624"}`, company.gst ? `GSTIN: ${company.gst}` : ""].filter(Boolean).join(" · ");
   popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Salary Slip - ${escapeHtml(slip.employeeName)} - ${escapeHtml(slip.month)}</title><style>
     body{font-family:Arial,sans-serif;color:#14282c;margin:24px;background:#f4f6f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .slip{max-width:820px;margin:auto;background:#fff;border:1px solid #c9d6d8;border-radius:16px;padding:30px;box-shadow:0 12px 30px rgba(14,63,70,0.08)}

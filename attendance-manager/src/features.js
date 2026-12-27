@@ -130,11 +130,268 @@ export function openPhotoLightbox({ src, title, copy, waHref }) {
   dialog.showModal();
 }
 
-// 8. Printable Dual-Face Employee ID Card (Pure HTML/CSS, uses the exact 3D logo + QR)
+// 8. In-Page Dual-Face Employee ID Card Modal (Zero popups, CSP-safe Print/PDF + Instant PNG Download)
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+async function downloadIdCardPng({ employee, shiftName, company, emergencyContact, logoUrl, qrUrl }) {
+  const width = 1480;
+  const height = 1080;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+
+  // Clean background
+  ctx.fillStyle = "#edf2f2";
+  ctx.fillRect(0, 0, width, height);
+
+  const [logoImg, qrImg] = await Promise.all([loadImg(logoUrl), loadImg(qrUrl)]);
+  const cardW = 640;
+  const cardH = 976;
+  const topY = 52;
+  const frontX = 76;
+  const backX = 764;
+  const initials = (employee.fullName || "E")
+    .split(/\s+/)
+    .map((part) => part[0] || "")
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  const phoneDisplay = company.phone || "+91 70500 07624";
+  const companyLine = [company.address, phoneDisplay].filter(Boolean).join(" · ");
+
+  // Helper to paint card shell with shadow
+  const paintShell = (x) => {
+    ctx.save();
+    ctx.shadowColor = "rgba(10,34,38,0.18)";
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 12;
+    drawRoundedRect(ctx, x, topY, cardW, cardH, 34);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
+    drawRoundedRect(ctx, x, topY, cardW, cardH, 34);
+    ctx.strokeStyle = "#bfd0d2";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  };
+
+  // --- FRONT CARD ---
+  paintShell(frontX);
+  ctx.save();
+  drawRoundedRect(ctx, frontX, topY, cardW, cardH, 34);
+  ctx.clip();
+
+  const headGrad = ctx.createLinearGradient(frontX, topY, frontX + cardW, topY + 290);
+  headGrad.addColorStop(0, "#0c282e");
+  headGrad.addColorStop(0.6, "#14545d");
+  headGrad.addColorStop(1, "#1c1915");
+  ctx.fillStyle = headGrad;
+  ctx.fillRect(frontX, topY, cardW, 300);
+
+  const barGrad = ctx.createLinearGradient(frontX, 0, frontX + cardW, 0);
+  barGrad.addColorStop(0, "#c88a4b");
+  barGrad.addColorStop(0.5, "#f0cfa1");
+  barGrad.addColorStop(1, "#2fb5ab");
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(frontX, topY + 294, cardW, 8);
+
+  if (logoImg) {
+    ctx.save();
+    drawRoundedRect(ctx, frontX + cardW / 2 - 58, topY + 34, 116, 116, 22);
+    ctx.clip();
+    ctx.drawImage(logoImg, frontX + cardW / 2 - 58, topY + 34, 116, 116);
+    ctx.restore();
+    drawRoundedRect(ctx, frontX + cardW / 2 - 58, topY + 34, 116, 116, 22);
+    ctx.strokeStyle = "#e6b475";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 28px Arial, sans-serif";
+  ctx.fillText("AONE SHARMA FURNITURE", frontX + cardW / 2, topY + 194);
+  ctx.fillStyle = "#f0cfa1";
+  ctx.font = "bold 17px Arial, sans-serif";
+  ctx.fillText("OFFICIAL STAFF IDENTITY CARD", frontX + cardW / 2, topY + 226);
+
+  // Avatar circle overlapping header
+  const avX = frontX + cardW / 2;
+  const avY = topY + 318;
+  ctx.beginPath();
+  ctx.arc(avX, avY, 76, 0, Math.PI * 2);
+  const avGrad = ctx.createLinearGradient(avX - 70, avY - 70, avX + 70, avY + 70);
+  avGrad.addColorStop(0, "#176d78");
+  avGrad.addColorStop(1, "#0e3f46");
+  ctx.fillStyle = avGrad;
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 48px Arial, sans-serif";
+  ctx.fillText(initials, avX, avY + 17);
+
+  ctx.fillStyle = "#0e3036";
+  ctx.font = "bold 36px Arial, sans-serif";
+  ctx.fillText(String(employee.fullName || "Employee").slice(0, 26), avX, topY + 448);
+  ctx.fillStyle = "#176d78";
+  ctx.font = "bold 21px Arial, sans-serif";
+  ctx.fillText(String(employee.designation || "Employee").toUpperCase(), avX, topY + 486);
+
+  const metaRows = [
+    ["Employee ID", employee.employeeId || "—"],
+    ["Department", employee.department || "—"],
+    ["Shift", shiftName || "—"],
+    ["Joining Date", employee.joiningDate || "—"],
+    ["Status", employee.active ? "Active" : "Inactive"]
+  ];
+  let rowY = topY + 558;
+  ctx.strokeStyle = "#e2ecec";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(frontX + 48, topY + 516);
+  ctx.lineTo(frontX + cardW - 48, topY + 516);
+  ctx.stroke();
+
+  for (const [k, v] of metaRows) {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#667d81";
+    ctx.font = "22px Arial, sans-serif";
+    ctx.fillText(k, frontX + 52, rowY);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#122b30";
+    ctx.font = "bold 22px Arial, sans-serif";
+    ctx.fillText(String(v).slice(0, 24), frontX + cardW - 52, rowY);
+    rowY += 62;
+  }
+
+  // Front footer strip
+  ctx.fillStyle = "#f3f7f7";
+  ctx.fillRect(frontX, topY + cardH - 84, cardW, 84);
+  ctx.strokeStyle = "#e2ecec";
+  ctx.beginPath();
+  ctx.moveTo(frontX, topY + cardH - 84);
+  ctx.lineTo(frontX + cardW, topY + cardH - 84);
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#176d78";
+  ctx.font = "bold 20px Arial, sans-serif";
+  ctx.fillText(`EMPLOYEE ID: ${employee.employeeId || "—"}`, avX, topY + cardH - 34);
+  ctx.restore();
+
+  // --- BACK CARD ---
+  paintShell(backX);
+  ctx.save();
+  drawRoundedRect(ctx, backX, topY, cardW, cardH, 34);
+  ctx.clip();
+
+  ctx.fillStyle = "#0e3036";
+  ctx.fillRect(backX, topY, cardW, 108);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#f0cfa1";
+  ctx.font = "bold 22px Arial, sans-serif";
+  ctx.fillText("SCAN FOR ATTENDANCE PORTAL", backX + cardW / 2, topY + 62);
+
+  if (qrImg) {
+    drawRoundedRect(ctx, backX + cardW / 2 - 146, topY + 150, 292, 292, 24);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#d4e2e3";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.drawImage(qrImg, backX + cardW / 2 - 126, topY + 170, 252, 252);
+  }
+
+  ctx.fillStyle = "#546a6f";
+  ctx.font = "20px Arial, sans-serif";
+  ctx.fillText("Scan to open Aone Sharma Furniture Attendance", backX + cardW / 2, topY + 492);
+  ctx.fillText("and sign in securely with your account.", backX + cardW / 2, topY + 522);
+
+  // Emergency box
+  drawRoundedRect(ctx, backX + 48, topY + 564, cardW - 96, 134, 18);
+  ctx.fillStyle = "#f5f9f9";
+  ctx.fill();
+  ctx.strokeStyle = "#dce8e9";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#698084";
+  ctx.font = "bold 16px Arial, sans-serif";
+  ctx.fillText("EMERGENCY & SUPPORT CONTACT", backX + 76, topY + 602);
+  ctx.fillStyle = "#122b30";
+  ctx.font = "bold 24px Arial, sans-serif";
+  ctx.fillText(String(emergencyContact?.name || "Aone Sharma Furniture Support").slice(0, 32), backX + 76, topY + 640);
+  ctx.fillStyle = "#176d78";
+  ctx.font = "21px Arial, sans-serif";
+  const emPhone = emergencyContact?.phone || phoneDisplay;
+  ctx.fillText(`${emPhone}${emergencyContact?.relationship ? ` (${emergencyContact.relationship})` : ""}`, backX + 76, topY + 674);
+
+  if (companyLine) {
+    drawRoundedRect(ctx, backX + 48, topY + 720, cardW - 96, 94, 18);
+    ctx.fillStyle = "#f5f9f9";
+    ctx.fill();
+    ctx.strokeStyle = "#dce8e9";
+    ctx.stroke();
+    ctx.fillStyle = "#698084";
+    ctx.font = "bold 16px Arial, sans-serif";
+    ctx.fillText("FACTORY & WHATSAPP", backX + 76, topY + 754);
+    ctx.fillStyle = "#365055";
+    ctx.font = "19px Arial, sans-serif";
+    ctx.fillText(companyLine.slice(0, 44), backX + 76, topY + 790);
+  }
+
+  ctx.strokeStyle = "#8fa5a9";
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(backX + 76, topY + cardH - 94);
+  ctx.lineTo(backX + cardW - 76, topY + cardH - 94);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#53696e";
+  ctx.font = "bold 18px Arial, sans-serif";
+  ctx.fillText(`Authorized Signatory · ${company.signatory || "Aone Sharma Furniture"}`, backX + cardW / 2, topY + cardH - 56);
+  ctx.restore();
+
+  const fileSlug = String(employee.employeeId || employee.fullName || "staff").replace(/[^A-Za-z0-9_-]+/g, "-");
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Could not generate ID card image.");
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `Aone-ID-Card-${fileSlug}.png`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 export function openPrintableIdCard({ employee, shiftName, company = {}, emergencyContact = null }) {
-  const popup = window.open("", "_blank", "width=820,height=640");
-  if (!popup) return false;
-  popup.opener = null;
+  document.querySelector("#aone-id-card-dialog")?.remove();
   const origin = window.location.origin;
   const logoUrl = `${origin}/icons/aone-512.png?v=20261227-2`;
   const qrUrl = `${origin}/aone-sharma-furniture-website-qr.png`;
@@ -144,75 +401,102 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
     .slice(0, 2)
     .join("")
     .toUpperCase();
-  const companyLine = [company.address, company.phone].filter(Boolean).join(" · ");
+  const phoneDisplay = company.phone || "+91 70500 07624";
+  const companyLine = [company.address, phoneDisplay].filter(Boolean).join(" · ");
 
-  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>ID Card - ${safeEscape(employee.fullName)}</title><style>
-    *{box-sizing:border-box}
-    body{font-family:Arial,Helvetica,sans-serif;margin:0;padding:32px;background:#edf2f2;color:#14282c;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .sheet{display:flex;flex-wrap:wrap;justify-content:center;gap:28px;max-width:760px;margin:auto}
-    .card{width:320px;min-height:488px;border-radius:20px;overflow:hidden;background:#fff;border:1px solid #bfd0d2;box-shadow:0 16px 36px rgba(10,34,38,0.16);display:flex;flex-direction:column}
-    .front-head{background:linear-gradient(145deg,#0c282e 0%,#14545d 60%,#1c1915 100%);color:#fff;padding:22px 20px 30px;text-align:center;position:relative}
-    .front-head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#c88a4b,#f0cfa1,#2fb5ab)}
-    .logo{width:68px;height:68px;border-radius:14px;border:2px solid #e6b475;object-fit:cover;box-shadow:0 8px 18px rgba(0,0,0,0.34)}
-    .front-head h1{font-size:16px;margin:10px 0 3px;letter-spacing:0.04em}
-    .front-head p{font-size:10px;margin:0;color:#f0cfa1;letter-spacing:0.16em;text-transform:uppercase}
-    .avatar{width:86px;height:86px;margin:-28px auto 12px;border-radius:50%;background:linear-gradient(145deg,#176d78,#0e3f46);color:#fff;border:4px solid #fff;display:grid;place-items:center;font-size:28px;font-weight:700;position:relative;z-index:2;box-shadow:0 8px 18px rgba(14,63,70,0.22)}
-    .front-body{padding:0 22px 20px;text-align:center;flex:1;display:flex;flex-direction:column}
-    .emp-name{font-size:20px;font-weight:700;margin:0;color:#0e3036}
-    .emp-role{font-size:12px;color:#176d78;font-weight:700;margin:4px 0 16px;text-transform:uppercase;letter-spacing:0.08em}
-    .meta{text-align:left;border-top:1px solid #e2ecec;padding-top:12px;display:grid;gap:8px;font-size:12px}
-    .meta div{display:flex;justify-content:space-between;gap:10px}
-    .meta span{color:#667d81}.meta b{color:#122b30}
-    .front-foot{margin-top:auto;padding:12px 16px;background:#f3f7f7;border-top:1px solid #e2ecec;font-size:10px;color:#556b70;text-align:center;font-weight:700;letter-spacing:0.08em}
-    .back-head{padding:18px 20px;background:#0e3036;color:#f0cfa1;text-align:center;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase}
-    .back-body{padding:22px;display:flex;flex-direction:column;align-items:center;text-align:center;flex:1;gap:14px}
-    .qr{width:146px;height:146px;border:1px solid #d4e2e3;border-radius:14px;padding:10px;background:#fff}
-    .back-meta{width:100%;text-align:left;background:#f5f9f9;border:1px solid #e1ecec;border-radius:12px;padding:12px;font-size:11px;display:grid;gap:6px}
-    .back-meta small{color:#698084;text-transform:uppercase;font-size:9px;letter-spacing:0.1em}
-    .sign{margin-top:auto;width:100%;padding-top:26px;border-top:1px dashed #9fb2b5;font-size:11px;color:#53696e}
-    .print-bar{text-align:center;margin-top:24px}
-    .print-bar button{padding:10px 22px;border:0;border-radius:10px;background:#176d78;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
-    @media print{body{background:#fff;padding:12px}.card{box-shadow:none;page-break-inside:avoid}.print-bar{display:none}}
-  </style></head><body>
-    <main class="sheet">
-      <section class="card">
-        <div class="front-head">
-          <img class="logo" src="${logoUrl}" alt="Aone Sharma Furniture">
-          <h1>AONE SHARMA FURNITURE</h1>
-          <p>Official Staff Identity Card</p>
+  const dialog = document.createElement("dialog");
+  dialog.id = "aone-id-card-dialog";
+  dialog.className = "aone-id-dialog";
+  dialog.innerHTML = `
+    <div class="id-modal-shell">
+      <div class="id-modal-bar">
+        <div>
+          <span class="eyebrow">OFFICIAL STAFF ID CARD</span>
+          <h2>${safeEscape(employee.fullName || "Employee")}</h2>
         </div>
-        <div class="avatar">${safeEscape(initials)}</div>
-        <div class="front-body">
-          <h2 class="emp-name">${safeEscape(employee.fullName || "Employee")}</h2>
-          <p class="emp-role">${safeEscape(employee.designation || "Employee")}</p>
-          <div class="meta">
-            <div><span>Employee ID</span><b>${safeEscape(employee.employeeId || "—")}</b></div>
-            <div><span>Department</span><b>${safeEscape(employee.department || "—")}</b></div>
-            <div><span>Shift</span><b>${safeEscape(shiftName || "—")}</b></div>
-            <div><span>Joining Date</span><b>${safeEscape(employee.joiningDate || "—")}</b></div>
-            <div><span>Status</span><b>${employee.active ? "Active" : "Inactive"}</b></div>
+        <div class="id-modal-actions">
+          <button type="button" class="button outline" id="id-download-png">Download PNG</button>
+          <button type="button" class="button primary" id="id-print-btn">Print / Save PDF</button>
+          <button type="button" class="modal-close id-close-btn" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="id-sheet-print" id="id-sheet-print">
+        <section class="id-card-face">
+          <div class="id-front-head">
+            <img class="id-logo" src="${logoUrl}" alt="Aone Sharma Furniture">
+            <h3>AONE SHARMA FURNITURE</h3>
+            <p>Official Staff Identity Card</p>
           </div>
-        </div>
-        <div class="front-foot">EMPLOYEE ID: ${safeEscape(employee.employeeId || "—")}</div>
-      </section>
-      <section class="card">
-        <div class="back-head">Scan For Attendance Portal</div>
-        <div class="back-body">
-          <img class="qr" src="${qrUrl}" alt="Attendance Portal QR">
-          <p style="font-size:11px;color:#546a6f;margin:0;line-height:1.5">Scan this QR code to open the Aone Sharma Furniture Attendance Portal and sign in securely.</p>
-          <div class="back-meta">
-            <small>Emergency Contact</small>
-            <b>${safeEscape(emergencyContact?.name || "Contact HR / Admin")}</b>
-            <span>${safeEscape(emergencyContact?.phone || company.phone || "—")}${emergencyContact?.relationship ? ` (${safeEscape(emergencyContact.relationship)})` : ""}</span>
+          <div class="id-avatar">${safeEscape(initials)}</div>
+          <div class="id-front-body">
+            <h4>${safeEscape(employee.fullName || "Employee")}</h4>
+            <p class="id-role">${safeEscape(employee.designation || "Employee")}</p>
+            <div class="id-meta">
+              <div><span>Employee ID</span><b>${safeEscape(employee.employeeId || "—")}</b></div>
+              <div><span>Department</span><b>${safeEscape(employee.department || "—")}</b></div>
+              <div><span>Shift</span><b>${safeEscape(shiftName || "—")}</b></div>
+              <div><span>Joining Date</span><b>${safeEscape(employee.joiningDate || "—")}</b></div>
+              <div><span>Status</span><b>${employee.active ? "Active" : "Inactive"}</b></div>
+            </div>
           </div>
-          ${companyLine ? `<div class="back-meta"><small>Factory Address &amp; Contact</small><span>${safeEscape(companyLine)}</span></div>` : ""}
-          <div class="sign">Authorized Signatory · ${safeEscape(company.signatory || "Aone Sharma Furniture")}</div>
-        </div>
-      </section>
-    </main>
-    <div class="print-bar"><button onclick="window.print()">Print / Save PDF</button></div>
-  </body></html>`);
-  popup.document.close();
-  popup.focus();
+          <div class="id-front-foot">EMPLOYEE ID: ${safeEscape(employee.employeeId || "—")}</div>
+        </section>
+        <section class="id-card-face">
+          <div class="id-back-head">Scan For Attendance Portal</div>
+          <div class="id-back-body">
+            <img class="id-qr" src="${qrUrl}" alt="Attendance Portal QR">
+            <p class="id-back-note">Scan this QR code to open the Aone Sharma Furniture Attendance Portal and sign in securely.</p>
+            <div class="id-back-meta">
+              <small>Emergency &amp; Support Contact</small>
+              <b>${safeEscape(emergencyContact?.name || "Aone Sharma Furniture Support")}</b>
+              <span>${safeEscape(emergencyContact?.phone || phoneDisplay)}${emergencyContact?.relationship ? ` (${safeEscape(emergencyContact.relationship)})` : ""}</span>
+            </div>
+            ${companyLine ? `<div class="id-back-meta"><small>Factory &amp; WhatsApp</small><span>${safeEscape(companyLine)}</span></div>` : ""}
+            <div class="id-sign">Authorized Signatory · ${safeEscape(company.signatory || "Aone Sharma Furniture")}</div>
+          </div>
+        </section>
+      </div>
+    </div>`;
+
+  document.body.append(dialog);
+  const closeDialog = () => {
+    document.body.classList.remove("printing-id-card");
+    dialog.close();
+    dialog.remove();
+  };
+  dialog.querySelector(".id-close-btn").addEventListener("click", closeDialog);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) closeDialog();
+  });
+  dialog.addEventListener("cancel", () => {
+    document.body.classList.remove("printing-id-card");
+    dialog.remove();
+  });
+  dialog.querySelector("#id-print-btn").addEventListener("click", () => {
+    document.body.classList.add("printing-id-card");
+    window.setTimeout(() => {
+      window.print();
+      window.setTimeout(() => document.body.classList.remove("printing-id-card"), 400);
+    }, 60);
+  });
+  dialog.querySelector("#id-download-png").addEventListener("click", async (event) => {
+    const btn = event.currentTarget;
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Generating…";
+    try {
+      await downloadIdCardPng({ employee, shiftName, company, emergencyContact, logoUrl, qrUrl });
+    } catch {
+      btn.textContent = "Retry download";
+    } finally {
+      window.setTimeout(() => {
+        if (btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = orig;
+        }
+      }, 900);
+    }
+  });
+  dialog.showModal();
   return true;
 }
