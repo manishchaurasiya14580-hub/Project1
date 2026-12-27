@@ -58,7 +58,7 @@ attendance-manager/
    ```
 
    `firebase use --add` asks you to select the project. Check that it selected the same project as the web configuration before deploying. The deploy command publishes the included production rules and indexes.
-7. In **Authentication → Settings → Authorized domains**, add `localhost` for local tests and `attendance-manager-gamma-five.vercel.app` after deployment. If you browse locally using `127.0.0.1` instead of `localhost`, add `127.0.0.1` too. Enter hostnames only (no protocol, path or port); Firebase only accepts sign-ins from authorized domains.
+7. In **Authentication → Settings → Authorized domains**, add `localhost` for local tests and `aonesharma.vercel.app` after deployment. If you browse locally using `127.0.0.1` instead of `localhost`, add `127.0.0.1` too. Enter hostnames only (no protocol, path or port); Firebase only accepts sign-ins from authorized domains.
 8. In **Project settings → Cloud Messaging → Web configuration**, generate a Web Push key pair and copy its public key into `globalThis.aoneFirebaseVapidKey` in `firebase-config-public.js`. This VAPID public key is client configuration; never put a service-account key in the website.
 9. Real phone SMS requires Firebase **Blaze** billing and is subject to project quotas and regional pricing. Background push and scheduled shift reminders also require Blaze billing and Cloud Functions APIs; scheduled work also uses Cloud Scheduler. Review current pricing and set a budget alert before enabling paid services.
 10. Deploy the Firestore rules and indexes to the same Firebase project:
@@ -135,7 +135,7 @@ Use factory-local time and timezone settings on the devices used for check-in an
 
 ## 4. Vercel deployment
 
-1. Production site: <https://attendance-manager-gamma-five.vercel.app/>. To redeploy, link this project folder to Vercel and run `vercel --prod`.
+1. Production site: <https://aonesharma.vercel.app/> (legacy alias: <https://attendance-manager-gamma-five.vercel.app/>). To redeploy, link this project folder to Vercel and run `vercel --prod`.
 2. `vercel.json` serves the static site from this folder and applies security headers. Its Content Security Policy must allow Firebase Auth, Google's reCAPTCHA resources for phone OTP, and the Firebase Functions endpoint.
 3. Add the site's `*.vercel.app` hostname to Firebase Authentication's authorized domains. Add a custom domain there too if you use one.
 4. Open the deployed HTTPS URL, sign in as the administrator, create shifts, and complete the checklist below.

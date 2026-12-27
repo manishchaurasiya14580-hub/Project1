@@ -11,7 +11,7 @@ initializeApp();
 const db = getFirestore();
 const messaging = getMessaging();
 const timeZone = "Asia/Kolkata";
-const appUrl = "https://attendance-manager-gamma-five.vercel.app/";
+const appUrl = "https://aonesharma.vercel.app/";
 
 async function sendToUser(uid, notificationId, title, body) {
   const noticeRef = db.doc(`users/${uid}/notifications/${notificationId}`);
