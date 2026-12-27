@@ -1002,7 +1002,7 @@ const errorMessage = (error) => {
     "auth/wrong-password": "The Gmail address or password is incorrect.",
     "auth/email-already-in-use": "An account already exists for this Gmail address. Sign in or use password recovery.",
     "auth/weak-password": "Choose a password with at least 6 characters.",
-    "auth/unauthorized-domain": "This website's domain is not authorized for sign-in. Ask the administrator to add it in Firebase Authentication settings.",
+    "auth/unauthorized-domain": `This website's domain (${window.location.hostname}) is not authorized for sign-in. Open https://aonesharma.vercel.app or add this domain in Firebase Authentication settings.`,
     "auth/network-request-failed": "Could not send the SMS code. Check your connection and try again.",
     "auth/invalid-phone-number": "Enter exactly 10 mobile digits after +91. Do not add another country code.",
     "auth/invalid-verification-code": "The verification code is invalid. Check the SMS and try again.",
