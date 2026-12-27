@@ -1445,7 +1445,7 @@ async function loginWithGoogle() {
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
     localize(appRoot);
     try {
-      await completeVerifiedSignIn(credentials.user, { allowEmployeeSetup: state.authView === "signup" });
+      await completeVerifiedSignIn(credentials.user, { allowEmployeeSetup: true });
     } catch (error) {
       if (isOfflineError(error)) renderOfflineWorkspace(error);
       else renderWorkspaceLoadError(error);
@@ -1565,18 +1565,22 @@ function renderOfflineWorkspace(error, { createEmployeeProfile = false } = {}) {
 }
 
 function renderWorkspaceLoadError(error, { createEmployeeProfile = false } = {}) {
+  const missingProfile = /no employee profile/i.test(error?.message || "");
+  const signedInEmail = state.user?.email || auth?.currentUser?.email || "";
   appRoot.innerHTML = `
     <section class="offline-shell">
       <div class="offline-card">
         <div class="brand-mark">${icons.building}</div>
         <div class="eyebrow">WORKSPACE LOAD ERROR</div>
         <h1>You're signed in, but your workspace couldn't load.</h1>
-        <p class="auth-subtitle">Your account is still signed in. Check the message below, then retry after the issue is resolved.</p>
+        <p class="auth-subtitle">${signedInEmail ? `Signed in as <b>${escapeHtml(signedInEmail)}</b>. ` : ""}Check the message below, then choose an option to continue.</p>
         <div class="notice error" role="alert">${escapeHtml(errorMessage(error))}</div>
-        <button id="retry-workspace" class="button primary wide" type="button">Retry now</button>
+        ${missingProfile ? `<button id="continue-as-employee" class="button primary wide" type="button">Continue as Employee <span>→</span></button>` : ""}
+        <button id="retry-workspace" class="button ${missingProfile ? "outline" : "primary"} wide" type="button">Retry now</button>
         <button id="workspace-sign-out" class="button outline wide" type="button">Sign out</button>
       </div>
     </section>`;
+  document.querySelector("#continue-as-employee")?.addEventListener("click", () => retryWorkspace({ createEmployeeProfile: true }));
   document.querySelector("#retry-workspace")?.addEventListener("click", () => retryWorkspace({ createEmployeeProfile }));
   document.querySelector("#workspace-sign-out")?.addEventListener("click", async () => {
     try {
@@ -1644,7 +1648,14 @@ async function completeVerifiedSignIn(user, { allowEmployeeSetup = false } = {})
     const profile = await getDoc(doc(db, "users", user.uid));
     if (!profile.exists()) {
       if (allowEmployeeSetup) {
-        renderEmployeeProfileSetup();
+        if (!user.displayName?.trim()) {
+          renderEmployeeProfileSetup();
+          return;
+        }
+        // User has a verified Google display name: create employee profile seamlessly.
+        appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
+        localize(appRoot);
+        await loadWorkspace({ createEmployeeProfile: true });
         return;
       }
       throw new Error("This account has no employee profile. If this should be the administrator account, ask the Firebase project owner to grant the isAdmin: true custom claim to this exact account. To create a new employee account, return to sign-in and choose Create your employee account.");
