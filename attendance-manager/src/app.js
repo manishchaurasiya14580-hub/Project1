@@ -72,27 +72,38 @@ const state = {
   emailAddress: "", employeeProfileName: ""
 };
 document.documentElement.classList.toggle("theme-dark", state.theme === "dark");
+const DEFAULT_WHATSAPP_NUMBER = "917050007624";
+const activeWhatsAppNumber = () => state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || DEFAULT_WHATSAPP_NUMBER;
+
 function ensureWhatsAppSupportFab() {
-  let fab = document.querySelector("#wa-support-fab");
-  const waNumber = activeWhatsAppNumber();
-  const who = state.profile ? `${state.profile.fullName} (${state.profile.employeeId})` : "Visitor";
-  const href = whatsAppUrl(waNumber, `Hello Aone Sharma Furniture Support,\nFrom: ${who}\nI need help with attendance / furniture inquiry.`);
-  if (!fab) {
-    fab = document.createElement("a");
-    fab.id = "wa-support-fab";
-    fab.className = "wa-support-fab";
-    fab.target = "_blank";
-    fab.rel = "noopener noreferrer";
-    fab.setAttribute("aria-label", "WhatsApp Support +91 70500 07624");
-    fab.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.46 15.05L2 22l5.1-1.52A9.9 9.9 0 1 0 12.04 2Zm0 18.08a8.18 8.18 0 0 1-4.17-1.14l-.3-.18-3.03.9.91-2.95-.2-.31a8.18 8.18 0 1 1 6.8 3.68Zm4.48-6.13c-.24-.12-1.45-.72-1.67-.8s-.39-.12-.55.12-.64.8-.78.97-.29.18-.53.06a6.7 6.7 0 0 1-1.97-1.22 7.36 7.36 0 0 1-1.36-1.7c-.14-.24-.01-.37.1-.49.11-.11.25-.29.37-.43s.16-.25.24-.41.04-.31-.02-.43-.55-1.33-.76-1.82c-.2-.48-.4-.41-.55-.42h-.47a.9.9 0 0 0-.65.31 2.74 2.74 0 0 0-.86 2.04 4.78 4.78 0 0 0 1 2.53 10.95 10.95 0 0 0 4.19 3.7 14 14 0 0 0 1.4.52 3.38 3.38 0 0 0 1.54.1 2.52 2.52 0 0 0 1.65-1.17 2.05 2.05 0 0 0 .14-1.17c-.06-.11-.22-.17-.47-.29Z"/></svg><span>WhatsApp</span>`;
-    document.body.append(fab);
+  try {
+    let fab = document.querySelector("#wa-support-fab");
+    const waNumber = activeWhatsAppNumber();
+    const who = state.profile ? `${state.profile.fullName} (${state.profile.employeeId})` : "Visitor";
+    const href = whatsAppUrl(waNumber, `Hello Aone Sharma Furniture Support,\nFrom: ${who}\nI need help with attendance / furniture inquiry.`);
+    if (!fab) {
+      fab = document.createElement("a");
+      fab.id = "wa-support-fab";
+      fab.className = "wa-support-fab";
+      fab.target = "_blank";
+      fab.rel = "noopener noreferrer";
+      fab.setAttribute("aria-label", "WhatsApp Support +91 70500 07624");
+      fab.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.46 15.05L2 22l5.1-1.52A9.9 9.9 0 1 0 12.04 2Zm0 18.08a8.18 8.18 0 0 1-4.17-1.14l-.3-.18-3.03.9.91-2.95-.2-.31a8.18 8.18 0 1 1 6.8 3.68Zm4.48-6.13c-.24-.12-1.45-.72-1.67-.8s-.39-.12-.55.12-.64.8-.78.97-.29.18-.53.06a6.7 6.7 0 0 1-1.97-1.22 7.36 7.36 0 0 1-1.36-1.7c-.14-.24-.01-.37.1-.49.11-.11.25-.29.37-.43s.16-.25.24-.41.04-.31-.02-.43-.55-1.33-.76-1.82c-.2-.48-.4-.41-.55-.42h-.47a.9.9 0 0 0-.65.31 2.74 2.74 0 0 0-.86 2.04 4.78 4.78 0 0 0 1 2.53 10.95 10.95 0 0 0 4.19 3.7 14 14 0 0 0 1.4.52 3.38 3.38 0 0 0 1.54.1 2.52 2.52 0 0 0 1.65-1.17 2.05 2.05 0 0 0 .14-1.17c-.06-.11-.22-.17-.47-.29Z"/></svg><span>WhatsApp</span>`;
+      document.body.append(fab);
+    }
+    fab.href = href;
+  } catch (error) {
+    console.error("WhatsApp support button failed to initialize.", error);
   }
-  fab.href = href;
 }
 
-ensureWhatsAppSupportFab();
-initTilt3d();
-setAmbientTheme(state.theme === "dark");
+try {
+  ensureWhatsAppSupportFab();
+  initTilt3d();
+  setAmbientTheme(state.theme === "dark");
+} catch (error) {
+  console.error("Optional UI enhancement failed to initialize.", error);
+}
 
 let shiftTimerInterval = null;
 
@@ -122,7 +133,7 @@ function bindShowcaseInteractions(root = document) {
   });
   root.querySelectorAll("[data-lightbox-src]").forEach((card) => {
     const open = () => {
-      const waNumber = state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || "";
+      const waNumber = activeWhatsAppNumber();
       openPhotoLightbox({
         src: card.dataset.lightboxSrc,
         title: card.dataset.lightboxTitle,
@@ -962,9 +973,6 @@ const setBusy = (busy) => {
 };
 
 const BRAND_LOGO_3D_PRINT = `${window.location.origin}/icons/aone-512.png?v=20261227-2`;
-
-const DEFAULT_WHATSAPP_NUMBER = "917050007624";
-const activeWhatsAppNumber = () => state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || DEFAULT_WHATSAPP_NUMBER;
 
 function factoryShowcaseSection(compact = false) {
   const waNumber = activeWhatsAppNumber();
