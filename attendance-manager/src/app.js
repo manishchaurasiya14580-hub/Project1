@@ -51,6 +51,12 @@ import {
 } from "./features.js";
 
 const appRoot = document.querySelector("#app");
+if (typeof window !== "undefined" && [
+  "attendance-manager-gamma-five.vercel.app",
+  "attendance-manager-manish-5e4b.vercel.app"
+].includes(window.location?.hostname)) {
+  window.location.replace(`https://aonesharma.vercel.app${window.location.pathname}${window.location.search}${window.location.hash}`);
+}
 const toastRoot = document.querySelector("#toast-root");
 const LANGUAGE_KEY = "forgepoint-language";
 const THEME_KEY = "aone-theme";
