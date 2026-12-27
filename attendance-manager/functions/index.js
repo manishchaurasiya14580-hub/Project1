@@ -127,12 +127,14 @@ function reminderDue(nowMinute, shiftTime) {
 }
 
 function attendanceId(uid, date) {
-  return `${uid}_${date.getUTCFullYear()}_${date.getUTCMonth() + 1}_${date.getUTCDate()}`;
+  const localDate = factoryClock(date).date;
+  const [year, month, day] = localDate.split("-").map(Number);
+  return `${uid}_${year}_${month}_${day}`;
 }
 
 async function shiftAttendance(uid, shiftId, now) {
   const dates = [-1, 0, 1].map((offset) => {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset));
+    const date = new Date(new Date(`${factoryClock(now).date}T12:00:00Z`).getTime() + offset * 86400000);
     return db.doc(`attendance/${attendanceId(uid, date)}`);
   });
   const snapshots = await db.getAll(...dates);
@@ -158,11 +160,28 @@ exports.sendShiftReminders = onSchedule({
   const workingDays = settings.exists && Array.isArray(settings.data().workingDays)
     ? settings.data().workingDays
     : [1, 2, 3, 4, 5, 6];
+  const previousDate = new Date(new Date(`${clock.date}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
   const shiftById = new Map(shifts.docs.map((item) => [item.id, item.data()]));
+
+  // Resolve date-specific shift swap overrides (shiftAssignments) for today and yesterday.
+  const assignmentByKey = new Map();
+  if (employees.docs.length) {
+    const refs = employees.docs.flatMap((employeeDoc) => [
+      db.doc(`shiftAssignments/${employeeDoc.id}_${clock.date}`),
+      db.doc(`shiftAssignments/${employeeDoc.id}_${previousDate}`)
+    ]);
+    for (let i = 0; i < refs.length; i += 200) {
+      const snaps = await db.getAll(...refs.slice(i, i + 200));
+      for (const snap of snaps) {
+        if (snap.exists) assignmentByKey.set(snap.id, snap.data().shiftId);
+      }
+    }
+  }
 
   for (const employeeDoc of employees.docs) {
     const employee = employeeDoc.data();
-    const shift = shiftById.get(employee.shiftId);
+    const effectiveShiftId = assignmentByKey.get(`${employeeDoc.id}_${clock.date}`) || employee.shiftId;
+    const shift = shiftById.get(effectiveShiftId);
     if (!shift) continue;
     const [startHour, startMinute] = String(shift.startTime || "").split(":").map(Number);
     const [endHour, endMinute] = String(shift.endTime || "").split(":").map(Number);
@@ -174,7 +193,14 @@ exports.sendShiftReminders = onSchedule({
     const endDue = endDayIsWorkday && reminderDue(clock.minute, shift.endTime);
     if (!startDue && !endDue) continue;
 
-    const records = await shiftAttendance(employeeDoc.id, employee.shiftId, now);
+    const previousShiftId = assignmentByKey.get(`${employeeDoc.id}_${previousDate}`) || employee.shiftId;
+    const [todayRecords, prevRecords] = await Promise.all([
+      shiftAttendance(employeeDoc.id, effectiveShiftId, now),
+      overnight && previousShiftId !== effectiveShiftId
+        ? shiftAttendance(employeeDoc.id, previousShiftId, now)
+        : Promise.resolve([])
+    ]);
+    const records = [...todayRecords, ...prevRecords];
     const checkedIn = records.some((record) => {
       const localDate = factoryClock(record.checkIn.toDate()).date;
       return localDate === clock.date;
@@ -187,7 +213,6 @@ exports.sendShiftReminders = onSchedule({
         `Your ${shift.name} shift starts now. Remember to check in.`
       );
     }
-    const previousDate = new Date(new Date(`${clock.date}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
     const needsCheckout = records.some((record) => {
       const checkInDate = factoryClock(record.checkIn.toDate()).date;
       return !record.checkOut && (checkInDate === clock.date || (overnight && checkInDate === previousDate));

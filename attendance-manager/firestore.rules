@@ -43,9 +43,10 @@ service cloud.firestore {
     }
 
     function attendanceRecordId(uid, value) {
-      return uid + '_' + string(value.year())
-        + '_' + string(value.month())
-        + '_' + string(value.day());
+      let localTime = value + duration.value(330, 'm');
+      return uid + '_' + string(localTime.year())
+        + '_' + string(localTime.month())
+        + '_' + string(localTime.day());
     }
 
     function effectiveShift(uid, date) {
@@ -53,6 +54,24 @@ service cloud.firestore {
       return exists(assignmentPath)
         ? get(assignmentPath).data.shiftId
         : employeeProfile(uid).shiftId;
+    }
+
+    function validCheckInLocation() {
+      return (!('location' in request.resource.data) && !('locationCapturedAt' in request.resource.data))
+        || ('location' in request.resource.data
+          && 'locationCapturedAt' in request.resource.data
+          && request.resource.data.location is map
+          && request.resource.data.location.keys().hasOnly(['latitude', 'longitude', 'accuracyMeters'])
+          && request.resource.data.location.latitude is number
+          && request.resource.data.location.latitude >= -90
+          && request.resource.data.location.latitude <= 90
+          && request.resource.data.location.longitude is number
+          && request.resource.data.location.longitude >= -180
+          && request.resource.data.location.longitude <= 180
+          && request.resource.data.location.accuracyMeters is number
+          && request.resource.data.location.accuracyMeters >= 0
+          && request.resource.data.location.accuracyMeters <= 10000
+          && request.resource.data.locationCapturedAt == request.time);
     }
 
     function isOwner(uid) {
@@ -72,10 +91,17 @@ service cloud.firestore {
         && !isAdmin()
         && request.resource.data.keys().hasOnly([
           'uid', 'email', 'employeeId', 'fullName', 'department', 'designation',
-          'shiftId', 'joiningDate', 'active', 'role', 'createdBy', 'createdAt'
+          'phoneNumber', 'shiftId', 'joiningDate', 'active', 'role', 'createdBy', 'createdAt'
         ])
         && request.resource.data.uid == uid
-        && request.resource.data.email == request.auth.token.email.lower()
+        && ((request.auth.token.email is string
+            && request.resource.data.email == request.auth.token.email.lower()
+            && (!('phoneNumber' in request.resource.data)
+              || (request.auth.token.phone_number is string
+                && request.resource.data.phoneNumber == request.auth.token.phone_number)))
+          || (request.auth.token.phone_number is string
+            && request.resource.data.email == ''
+            && request.resource.data.phoneNumber == request.auth.token.phone_number))
         && request.resource.data.employeeId is string
         && request.resource.data.employeeId.size() >= 3
         && request.resource.data.employeeId.size() <= 30
@@ -92,18 +118,7 @@ service cloud.firestore {
         && request.resource.data.role == 'employee'
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt is timestamp;
-      allow update: if isAdmin()
-        || (isOwner(uid)
-          && employeeProfile(uid).active == true
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelationship'
-          ])
-          && request.resource.data.emergencyContactName is string
-          && request.resource.data.emergencyContactName.size() <= 90
-          && request.resource.data.emergencyContactPhone is string
-          && request.resource.data.emergencyContactPhone.size() <= 25
-          && request.resource.data.emergencyContactRelationship is string
-          && request.resource.data.emergencyContactRelationship.size() <= 40);
+      allow update: if isAdmin();
       allow delete: if false;
 
       match /pushTokens/{tokenId} {
@@ -151,6 +166,30 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /salarySlips/{slipId} {
+      allow get, list: if isAdmin()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isAdmin()
+        && request.resource.data.uid is string
+        && request.resource.data.employeeName is string
+        && request.resource.data.employeeId is string
+        && request.resource.data.department is string
+        && request.resource.data.designation is string
+        && request.resource.data.month.matches('^\\d{4}-\\d{2}$')
+        && slipId == request.resource.data.uid + '_' + request.resource.data.month
+        && request.resource.data.basic is number
+        && request.resource.data.allowances is number
+        && request.resource.data.advanceDeduction is number
+        && request.resource.data.otherDeductions is number
+        && request.resource.data.overtimeRate is number
+        && request.resource.data.netPay is number
+        && request.resource.data.netPay >= 0
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+      allow delete: if false;
+    }
+
     match /emergencyContacts/{uid} {
       allow get: if isAdmin() || isOwner(uid);
       allow list: if isAdmin();
@@ -189,17 +228,15 @@ service cloud.firestore {
         && factoryDate(request.time) == request.resource.data.workDate
         && effectiveShift(request.auth.uid, request.resource.data.workDate) == request.resource.data.shiftId
         && exists(/databases/$(database)/documents/shifts/$(request.resource.data.shiftId))
-        && request.resource.data.dayYear == request.time.year()
-        && request.resource.data.dayMonth == request.time.month()
-        && request.resource.data.dayOfMonth == request.time.day()
-        && recordId == request.auth.uid
-          + '_' + string(request.time.year())
-          + '_' + string(request.time.month())
-          + '_' + string(request.time.day())
+        && request.resource.data.dayYear == (request.time + duration.value(330, 'm')).year()
+        && request.resource.data.dayMonth == (request.time + duration.value(330, 'm')).month()
+        && request.resource.data.dayOfMonth == (request.time + duration.value(330, 'm')).day()
+        && recordId == attendanceRecordId(request.auth.uid, request.time)
         && request.resource.data.keys().hasOnly([
           'uid', 'dayYear', 'dayMonth', 'dayOfMonth', 'shiftId', 'workDate', 'department', 'checkIn', 'checkOut', 'createdAt',
-          'updatedAt'
+          'updatedAt', 'location', 'locationCapturedAt'
         ])
+        && validCheckInLocation()
         && request.resource.data.checkIn == request.time
         && request.resource.data.checkOut == null
         && request.resource.data.createdAt == request.time
@@ -224,6 +261,23 @@ service cloud.firestore {
           && request.resource.data.overtimeReviewedBy == request.auth.uid
           && request.resource.data.overtimeReviewedAt == request.time);
       allow delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if isAdmin()
+        || (signedIn() && employeeProfile(request.auth.uid).active == true);
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['title', 'body', 'createdBy', 'createdAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 1
+        && request.resource.data.body.size() <= 1000
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
+      allow update: if false;
     }
 
     match /shiftAssignments/{assignmentId} {
@@ -332,6 +386,63 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /supportChats/{uid} {
+      allow get, list: if isAdmin() || isOwner(uid);
+      allow create: if isOwner(uid)
+        && employeeProfile(uid).active == true
+        && request.resource.data.keys().hasOnly([
+          'uid', 'employeeName', 'employeeId', 'department', 'status', 'lastMessage',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.employeeName == employeeProfile(uid).fullName
+        && request.resource.data.employeeId is string
+        && request.resource.data.department == employeeProfile(uid).department
+        && request.resource.data.status == 'open'
+        && request.resource.data.lastMessage is string
+        && request.resource.data.lastMessage.size() > 0
+        && request.resource.data.lastMessage.size() <= 2000
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || isOwner(uid))
+        && resource.data.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'lastMessage', 'updatedAt'
+        ])
+        && request.resource.data.lastMessage is string
+        && request.resource.data.lastMessage.size() > 0
+        && request.resource.data.lastMessage.size() <= 2000
+        && request.resource.data.updatedAt == request.time
+        && ((isAdmin() && request.resource.data.status == 'answered')
+          || (isOwner(uid) && employeeProfile(uid).active == true && request.resource.data.status == 'open'));
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function canReadSupportChat() {
+          return isAdmin() || (isOwner(uid)
+            && exists(/databases/$(database)/documents/supportChats/$(uid)));
+        }
+
+        allow get, list: if canReadSupportChat();
+        allow create: if exists(/databases/$(database)/documents/supportChats/$(uid))
+          && get(/databases/$(database)/documents/supportChats/$(uid)).data.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'senderRole', 'senderName', 'text', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName.size() > 0
+          && request.resource.data.senderName.size() <= 90
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time
+          && ((isAdmin() && request.resource.data.senderRole == 'admin')
+            || (isOwner(uid) && employeeProfile(uid).active == true
+              && request.resource.data.senderRole == 'employee'
+              && request.resource.data.senderName == employeeProfile(uid).fullName));
+        allow update, delete: if false;
+      }
+    }
+
     match /shiftSwaps/{swapId} {
       allow get, list: if isAdmin()
         || (signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid))
@@ -430,6 +541,30 @@ service cloud.firestore {
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    match /advances/{advanceId} {
+      allow get, list: if isAdmin()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'employeeName', 'employeeId', 'month', 'date', 'type', 'amount', 'note', 'createdBy', 'createdAt'
+        ])
+        && request.resource.data.uid is string
+        && request.resource.data.employeeName is string
+        && request.resource.data.employeeId is string
+        && request.resource.data.month.matches('^\\d{4}-\\d{2}$')
+        && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.type in ['advance', 'bonus', 'deduction']
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 1000000
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 300
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     match /{document=**} {
