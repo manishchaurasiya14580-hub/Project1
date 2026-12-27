@@ -676,7 +676,13 @@ const hindiTranslations = {
   "Attendance / Check-in help": "उपस्थिति / चेक-इन सहायता",
   "Salary / Advance query": "वेतन / एडवांस पूछताछ",
   "Leave / Shift swap help": "छुट्टी / शिफ़्ट बदलाव सहायता",
-  "Login / Password issue": "लॉगिन / पासवर्ड समस्या"
+  "Login / Password issue": "लॉगिन / पासवर्ड समस्या",
+  "Create account": "खाता बनाएँ",
+  "IST Sync": "IST समय सिंक",
+  "Encrypted": "सुरक्षित एन्क्रिप्टेड",
+  "GPS Ready": "GPS तैयार",
+  "3D SIGNATURE CRAFT": "3D सिग्नेचर क्राफ्ट",
+  "Solid Teak · Walnut · Brass": "सॉलिड सागवान · वॉलनट · ब्रास"
 };
 const translationMap = new Map(Object.entries(hindiTranslations));
 const phraseTranslationEntries = Object.entries(hindiTranslations)
@@ -1008,6 +1014,45 @@ function factoryShowcaseSection(compact = false) {
   </section>`;
 }
 
+function authCardCrest() {
+  return `<div class="auth-card-crest" aria-hidden="true">
+    <span class="crest-halo"></span>
+    <img src="./icons/aone-192.png?v=20261227-2" alt="Aone Sharma Furniture">
+  </div>`;
+}
+
+function authModeTabs(activeView) {
+  return `<div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
+    <button type="button" role="tab" aria-selected="${activeView === "login"}" class="auth-tab ${activeView === "login" ? "active" : ""}" data-auth-switch="login">Sign in</button>
+    <button type="button" role="tab" aria-selected="${activeView === "signup"}" class="auth-tab ${activeView === "signup" ? "active" : ""}" data-auth-switch="signup">Create account</button>
+  </div>`;
+}
+
+function authStageBackdrop() {
+  return `<div class="auth-stage-fx" aria-hidden="true">
+    <div class="auth-orb auth-orb-teal"></div>
+    <div class="auth-orb auth-orb-brass"></div>
+    <div class="auth-grid-floor"></div>
+  </div>`;
+}
+
+function authTrustRow() {
+  return `<div class="auth-trust-row" aria-hidden="true">
+    <span class="trust-pill"><i></i>IST Sync</span>
+    <span class="trust-pill"><i></i>Encrypted</span>
+    <span class="trust-pill"><i></i>GPS Ready</span>
+  </div>`;
+}
+
+function bindAuthModeTabs() {
+  document.querySelectorAll("[data-auth-switch]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.authSwitch === "signup" && state.authView !== "signup") renderSignup();
+      else if (btn.dataset.authSwitch === "login" && state.authView !== "login") renderAuth();
+    });
+  });
+}
+
 function renderAuth(message = "") {
   state.authView = "login";
   state.authMessage = message;
@@ -1015,34 +1060,48 @@ function renderAuth(message = "") {
   appRoot.innerHTML = `
     ${languageButton("auth-language")}
     <section class="auth-shell">
+      ${authStageBackdrop()}
       <div class="auth-brand">
         <div class="brand-mark">${icons.building}</div>
         <span>AONE <small>SHARMA FURNITURE</small></span>
       </div>
-      <div class="auth-card">
-        <div class="eyebrow">FURNITURE CRAFT · TEAM ATTENDANCE</div>
-        <h1 class="brand-headline">Aone Sharma<br><span>Furniture</span></h1>
-        <p class="auth-subtitle">Sign in to securely access your attendance workspace.</p>
-        ${!isFirebaseConfigured ? `<div class="notice error"><strong>Firebase setup required.</strong><br>Verify the public Firebase web app settings in <code>firebase-config-public.js</code> before signing in.</div>` : ""}
-        ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
-        <form id="login-form" class="stack-form">
-          <label>Gmail address<input name="email" type="email" autocomplete="username" placeholder="you@gmail.com" value="${escapeHtml(state.emailAddress)}" required></label>
-          <label>Password<span class="password-field"><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required><button class="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button></span></label>
-          <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Sign in <span>→</span></button>
-        </form>
-        <p class="auth-foot auth-reset-link"><button id="forgot-password" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Forgot password?</button></p>
-        <div class="auth-divider"><span>OR</span></div>
-        ${googleSignInButton()}
-        <p class="auth-foot">New employee? <button id="show-signup" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Create your employee account</button></p>
-        <p class="security-caption">Sign in with Gmail and password or Google.</p>
-        <div class="security-caption"><span>◈</span> Protected by Firebase Authentication and Firestore security rules</div>
+      <div class="auth-card-wrap">
+        <div class="auth-card auth-card-3d">
+          ${authCardCrest()}
+          ${authModeTabs("login")}
+          <div class="eyebrow">FURNITURE CRAFT · TEAM ATTENDANCE</div>
+          <h1 class="brand-headline">Aone Sharma<br><span>Furniture</span></h1>
+          <p class="auth-subtitle">Sign in to securely access your attendance workspace.</p>
+          ${!isFirebaseConfigured ? `<div class="notice error"><strong>Firebase setup required.</strong><br>Verify the public Firebase web app settings in <code>firebase-config-public.js</code> before signing in.</div>` : ""}
+          ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
+          <form id="login-form" class="stack-form">
+            <label>Gmail address<input name="email" type="email" autocomplete="username" placeholder="you@gmail.com" value="${escapeHtml(state.emailAddress)}" required></label>
+            <label>Password<span class="password-field"><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required><button class="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button></span></label>
+            <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Sign in <span>→</span></button>
+          </form>
+          <p class="auth-foot auth-reset-link"><button id="forgot-password" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Forgot password?</button></p>
+          <div class="auth-divider"><span>OR</span></div>
+          ${googleSignInButton()}
+          <p class="auth-foot">New employee? <button id="show-signup" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Create your employee account</button></p>
+          ${authTrustRow()}
+          <div class="security-caption"><span>◈</span> Protected by Firebase Authentication and Firestore security rules</div>
+        </div>
       </div>
-      <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p><span>ATTENDANCE MANAGEMENT · 01</span></div>
+      <div class="auth-aside">
+        <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
+        <div class="showroom-float-badge" aria-hidden="true">
+          <span class="float-badge-dot"></span>
+          <div><b>3D SIGNATURE CRAFT</b><small>Solid Teak · Walnut · Brass</small></div>
+        </div>
+        <p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p>
+        <span>ATTENDANCE MANAGEMENT · 01</span>
+      </div>
     </section>
     ${factoryShowcaseSection(false)}`;
   localize(appRoot);
   bindLanguageButton();
   bindPasswordVisibility();
+  bindAuthModeTabs();
   document.querySelector("#login-form")?.addEventListener("submit", loginWithPassword);
   document.querySelector("#forgot-password")?.addEventListener("click", () => renderPasswordReset());
   document.querySelector("#google-login")?.addEventListener("click", loginWithGoogle);
@@ -1057,19 +1116,32 @@ function renderPasswordReset(message = "", success = false) {
   appRoot.innerHTML = `
     ${languageButton("auth-language")}
     <section class="auth-shell">
+      ${authStageBackdrop()}
       <div class="auth-brand"><div class="brand-mark">${icons.building}</div><span>AONE <small>SHARMA FURNITURE</small></span></div>
-      <div class="auth-card">
-        <div class="eyebrow">ACCOUNT RECOVERY</div><h1>Reset your<br><span>password.</span></h1>
-        <p class="auth-subtitle">Enter your email and we'll send you a password reset link.</p>
-        ${message ? `<div class="notice ${success ? "info" : "error"}" role="${success ? "status" : "alert"}">${escapeHtml(message)}</div>` : ""}
-        <form id="password-reset-form" class="stack-form">
-          <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@gmail.com" value="${escapeHtml(state.emailAddress)}" required></label>
-          <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Send reset link <span>→</span></button>
-        </form>
-        <p class="auth-foot"><button id="back-to-login" class="text-button" type="button">Back to sign in</button></p>
-        <div class="security-caption">Protected by Firebase Authentication.</div>
+      <div class="auth-card-wrap">
+        <div class="auth-card auth-card-3d">
+          ${authCardCrest()}
+          <div class="eyebrow">ACCOUNT RECOVERY</div><h1>Reset your<br><span>password.</span></h1>
+          <p class="auth-subtitle">Enter your email and we'll send you a password reset link.</p>
+          ${message ? `<div class="notice ${success ? "info" : "error"}" role="${success ? "status" : "alert"}">${escapeHtml(message)}</div>` : ""}
+          <form id="password-reset-form" class="stack-form">
+            <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@gmail.com" value="${escapeHtml(state.emailAddress)}" required></label>
+            <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Send reset link <span>→</span></button>
+          </form>
+          <p class="auth-foot"><button id="back-to-login" class="text-button" type="button">Back to sign in</button></p>
+          ${authTrustRow()}
+          <div class="security-caption">Protected by Firebase Authentication.</div>
+        </div>
       </div>
-      <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p><span>ATTENDANCE MANAGEMENT · 01</span></div>
+      <div class="auth-aside">
+        <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
+        <div class="showroom-float-badge" aria-hidden="true">
+          <span class="float-badge-dot"></span>
+          <div><b>3D SIGNATURE CRAFT</b><small>Solid Teak · Walnut · Brass</small></div>
+        </div>
+        <p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p>
+        <span>ATTENDANCE MANAGEMENT · 01</span>
+      </div>
     </section>
     ${factoryShowcaseSection(false)}`;
   localize(appRoot);
@@ -1114,28 +1186,43 @@ function renderSignup(message = "") {
   appRoot.innerHTML = `
     ${languageButton("auth-language")}
     <section class="auth-shell">
+      ${authStageBackdrop()}
       <div class="auth-brand"><div class="brand-mark">${icons.building}</div><span>AONE <small>SHARMA FURNITURE</small></span></div>
-      <div class="auth-card">
-        <div class="eyebrow">EMPLOYEE ACCOUNT</div><h1>Create your<br><span>account.</span></h1>
-        <p class="auth-subtitle">Register with your Gmail address and password to access your attendance workspace.</p>
-        ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
-        <form id="signup-form" class="stack-form">
-          <label>Full name<input name="fullName" type="text" autocomplete="name" maxlength="90" required></label>
-          <label>Gmail address<input name="email" type="email" autocomplete="email" placeholder="you@gmail.com" required></label>
-          <label>Create password<span class="password-field"><input name="password" type="password" autocomplete="new-password" minlength="6" required><button class="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button></span></label>
-          <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Register &amp; continue <span>→</span></button>
-        </form>
-        <div class="auth-divider"><span>OR</span></div>
-        ${googleSignInButton()}
-        <p class="auth-foot">Already have an account? <button id="back-login" class="text-button" type="button">Sign in</button></p>
-        <div class="security-caption">Create an account with your Gmail address and password. No email link is required.</div>
+      <div class="auth-card-wrap">
+        <div class="auth-card auth-card-3d">
+          ${authCardCrest()}
+          ${authModeTabs("signup")}
+          <div class="eyebrow">EMPLOYEE ACCOUNT</div><h1>Create your<br><span>account.</span></h1>
+          <p class="auth-subtitle">Register with your Gmail address and password to access your attendance workspace.</p>
+          ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
+          <form id="signup-form" class="stack-form">
+            <label>Full name<input name="fullName" type="text" autocomplete="name" maxlength="90" required></label>
+            <label>Gmail address<input name="email" type="email" autocomplete="email" placeholder="you@gmail.com" required></label>
+            <label>Create password<span class="password-field"><input name="password" type="password" autocomplete="new-password" minlength="6" required><button class="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button></span></label>
+            <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Register &amp; continue <span>→</span></button>
+          </form>
+          <div class="auth-divider"><span>OR</span></div>
+          ${googleSignInButton()}
+          <p class="auth-foot">Already have an account? <button id="back-login" class="text-button" type="button">Sign in</button></p>
+          ${authTrustRow()}
+          <div class="security-caption">Create an account with your Gmail address and password. No email link is required.</div>
+        </div>
       </div>
-      <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Check in.<br>Stay informed.<br><b>Get home on time.</b></p><span>EMPLOYEE PORTAL · 02</span></div>
+      <div class="auth-aside">
+        <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
+        <div class="showroom-float-badge" aria-hidden="true">
+          <span class="float-badge-dot"></span>
+          <div><b>3D SIGNATURE CRAFT</b><small>Solid Teak · Walnut · Brass</small></div>
+        </div>
+        <p>Check in.<br>Stay informed.<br><b>Get home on time.</b></p>
+        <span>EMPLOYEE PORTAL · 02</span>
+      </div>
     </section>
     ${factoryShowcaseSection(false)}`;
   localize(appRoot);
   bindLanguageButton();
   bindPasswordVisibility();
+  bindAuthModeTabs();
   document.querySelector("#signup-form")?.addEventListener("submit", signup);
   document.querySelector("#google-login")?.addEventListener("click", loginWithGoogle);
   document.querySelector("#back-login")?.addEventListener("click", () => renderAuth());
