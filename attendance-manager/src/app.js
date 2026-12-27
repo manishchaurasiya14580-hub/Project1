@@ -4,8 +4,7 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
+  sendPasswordResetEmail,
   signOut,
   updateProfile
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -31,26 +30,119 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { getMessaging, getToken, isSupported, onMessage } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
 import { app, auth, db, firebaseVapidKey, isFirebaseConfigured } from "./firebase.js";
+import {
+  mountAuthScene,
+  mountHeroShowcase,
+  setAmbientTheme,
+  setAuthChairFinish,
+  unmountAuthScene,
+  unmountHeroShowcase
+} from "./scene3d.js";
+import { initTilt3d, refreshTilt3d } from "./tilt3d.js";
+import {
+  evaluateGeofence,
+  formatDurationHms,
+  getHolidayMap,
+  getWorkAnniversaries,
+  openPhotoLightbox,
+  openPrintableIdCard,
+  speakAttendance,
+  whatsAppUrl
+} from "./features.js";
 
 const appRoot = document.querySelector("#app");
 const toastRoot = document.querySelector("#toast-root");
 const LANGUAGE_KEY = "forgepoint-language";
+const THEME_KEY = "aone-theme";
 const state = {
   user: null, profile: null, admin: false, manager: false, page: "overview",
-  employees: [], shifts: [], attendance: [], leaves: [], corrections: [],
-  incidents: [], shiftSwaps: [], emergencyContacts: [], effectiveShiftId: "",
+  employees: [], shifts: [], attendance: [], monthAttendance: [], leaves: [], corrections: [], announcements: [],
+  supportChats: [], supportMessages: [], activeSupportChatId: "",
+  incidents: [], shiftSwaps: [], emergencyContacts: [], effectiveShiftId: "", salarySlips: [], advances: [],
   shiftAssignments: [],
   notifications: [], liveNotifications: [], notificationPushEnabled: false, notificationPermission: "default",
   notificationSetupError: "",
   settings: null, auditLogs: [], busy: false, authFlow: false, workspaceRetrying: false,
   checkInPending: false, checkOutPending: false,
   language: localStorage.getItem(LANGUAGE_KEY) === "hi" ? "hi" : "en",
-  authView: "login", authMessage: ""
+  theme: localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light",
+  voiceEnabled: localStorage.getItem("aone-voice-enabled") !== "false",
+  chairFinish: "teal",
+  authView: "login", authMessage: "", authSuccess: false, phoneNumber: "+91 ", phoneCode: "",
+  emailAddress: "", employeeProfileName: ""
 };
+document.documentElement.classList.toggle("theme-dark", state.theme === "dark");
+initTilt3d();
+setAmbientTheme(state.theme === "dark");
+
+let shiftTimerInterval = null;
+
+function chairFinishSwatches() {
+  const presets = [
+    ["teal", "Teal Velvet", "#1b7e88"],
+    ["ivory", "Ivory Linen", "#e4ddd0"],
+    ["brass", "Royal Brass", "#c99a4a"],
+    ["walnut", "Dark Walnut", "#61361f"]
+  ];
+  return `<div class="showroom-swatches" role="group" aria-label="3D Chair Finish">
+    ${presets.map(([key, label, swatch]) => `<button type="button" class="swatch-btn ${state.chairFinish === key ? "active" : ""}" data-chair-finish="${key}" aria-pressed="${state.chairFinish === key}"><i style="background:${swatch}"></i><span>${label}</span></button>`).join("")}
+  </div>`;
+}
+
+function bindShowcaseInteractions(root = document) {
+  root.querySelectorAll("[data-chair-finish]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.chairFinish = btn.dataset.chairFinish;
+      setAuthChairFinish(state.chairFinish);
+      root.querySelectorAll("[data-chair-finish]").forEach((other) => {
+        const active = other === btn;
+        other.classList.toggle("active", active);
+        other.setAttribute("aria-pressed", String(active));
+      });
+    });
+  });
+  root.querySelectorAll("[data-lightbox-src]").forEach((card) => {
+    const open = () => {
+      const waNumber = state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || "";
+      openPhotoLightbox({
+        src: card.dataset.lightboxSrc,
+        title: card.dataset.lightboxTitle,
+        copy: card.dataset.lightboxCopy,
+        waHref: whatsAppUrl(waNumber, `Hello Aone Sharma Furniture, I am interested in "${card.dataset.lightboxTitle}". Please share details and pricing.`)
+      });
+    };
+    card.addEventListener("click", open);
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
+    });
+  });
+}
+
+function enhanceAuth3d() {
+  unmountHeroShowcase();
+  if (shiftTimerInterval) {
+    window.clearInterval(shiftTimerInterval);
+    shiftTimerInterval = null;
+  }
+  const aside = document.querySelector(".auth-aside");
+  if (aside && !aside.querySelector(".showroom-swatches")) {
+    aside.insertAdjacentHTML("beforeend", chairFinishSwatches());
+  }
+  mountAuthScene(aside);
+  bindShowcaseInteractions(appRoot);
+  refreshTilt3d(appRoot);
+}
 let notificationsUnsubscribe = null;
 let notificationsListenerUid = "";
 let leaveUpdatesUnsubscribe = null;
 let leaveUpdatesListenerKey = "";
+let supportChatsUnsubscribe = null;
+let supportMessagesUnsubscribe = null;
+let supportMessagesListenerChatId = "";
+let supportChatsListenerUid = "";
 let foregroundMessageUnsubscribe = null;
 let appServiceWorkerRegistration = null;
 let appServiceWorkerError = "";
@@ -84,17 +176,93 @@ const hindiTranslations = {
   "Firebase setup required.": "Firebase सेटअप आवश्यक है।",
   "Copy your Firebase web app settings into": "साइन इन करने से पहले अपनी Firebase वेब ऐप सेटिंग यहाँ डालें:",
   "Email address": "ईमेल पता",
+  "Phone number": "फोन नंबर",
+  "Phone number with country code": "देश कोड सहित फोन नंबर",
+  "Send SMS code": "SMS कोड भेजें",
+  "Enter the SMS verification code": "SMS सत्यापन कोड दर्ज करें",
+  "Verify code and continue": "कोड सत्यापित करके आगे बढ़ें",
+  "Use phone OTP instead": "इसके बजाय फोन OTP इस्तेमाल करें",
+  "Change phone number": "फोन नंबर बदलें",
+  "Change email address": "ईमेल पता बदलें",
+  "Enter your full name": "अपना पूरा नाम दर्ज करें",
+  "Finish account setup": "खाता सेटअप पूरा करें",
+  "This sign-in method is not enabled in Firebase Authentication. Ask the administrator to enable it.": "Firebase Authentication में यह साइन-इन तरीका चालू नहीं है। व्यवस्थापक से इसे चालू करने को कहें।",
+  "Gmail address": "Gmail पता",
+  "PHONE VERIFICATION": "फोन सत्यापन",
+  "Create an account with your Gmail address and password. No email link is required.": "अपने Gmail पते और पासवर्ड से खाता बनाएँ। ईमेल लिंक की ज़रूरत नहीं है।",
+  "Enter exactly 10 mobile digits after +91. Do not add another country code.": "+91 के बाद ठीक 10 मोबाइल अंक दर्ज करें। देश कोड दोबारा न लिखें।",
+  "Announcements": "घोषणाएँ",
+  "Dark mode": "डार्क मोड",
+  "Light mode": "लाइट मोड",
+  "This month's attendance": "इस महीने की उपस्थिति",
+  "Present": "उपस्थित",
+  "Late": "देर से",
+  "Leave": "अवकाश",
+  "Absent": "अनुपस्थित",
+  "Overtime": "ओवरटाइम",
+  "Optional location": "वैकल्पिक लोकेशन",
+  "Location is optional. If allowed, your check-in location is saved for attendance review.": "लोकेशन वैकल्पिक है। अनुमति देने पर चेक-इन लोकेशन उपस्थिति समीक्षा के लिए सहेजी जाएगी।",
+  "Use email and password instead": "इसके बजाय ईमेल और पासवर्ड इस्तेमाल करें",
+  "Continue with Google": "Google के साथ जारी रखें",
+  "Create your employee account": "कर्मचारी खाता बनाएँ",
   "Password": "पासवर्ड",
-  "Enter your password": "अपना पासवर्ड दर्ज करें",
+  "Forgot password?": "पासवर्ड भूल गए?",
+  "Reset your password": "अपना पासवर्ड रीसेट करें",
+  "Reset your": "अपना",
+  "password.": "पासवर्ड रीसेट करें।",
+  "ACCOUNT RECOVERY": "खाता पुनर्प्राप्ति",
+  "EMPLOYEE SUPPORT": "कर्मचारी सहायता",
+  "GET HELP": "सहायता प्राप्त करें",
+  "Enter your email and we'll send you a password reset link.": "अपना ईमेल दर्ज करें, हम पासवर्ड रीसेट लिंक भेजेंगे।",
+  "Send reset link": "रीसेट लिंक भेजें",
+  "Back to sign in": "साइन इन पर वापस जाएँ",
+  "If an account exists for this email, a password reset link has been sent.": "यदि इस ईमेल का खाता मौजूद है, तो पासवर्ड रीसेट लिंक भेज दिया गया है।",
+  "Password reset email sent.": "पासवर्ड रीसेट ईमेल भेज दिया गया है।",
+  "Could not send the password reset email. Check the email and try again.": "पासवर्ड रीसेट ईमेल नहीं भेजा जा सका। ईमेल जाँचकर फिर कोशिश करें।",
+  "Could not send the password reset email. Check your connection and try again.": "पासवर्ड रीसेट ईमेल नहीं भेजा जा सका। इंटरनेट जाँचकर फिर कोशिश करें।",
+  "Support chat": "सहायता चैट",
+  "Support": "सहायता",
+  "Employee support": "कर्मचारी सहायता",
+  "Conversations": "बातचीत",
+  "Your messages are visible to the administrator.": "आपके संदेश व्यवस्थापक को दिखाई देंगे।",
+  "Choose an employee from the inbox to read and reply.": "पढ़ने और जवाब देने के लिए इनबॉक्स से कर्मचारी चुनें।",
+  "Send a message to start the conversation.": "बातचीत शुरू करने के लिए संदेश भेजें।",
+  "Chat with your administrator about attendance or account issues.": "उपस्थिति या खाते की समस्या के लिए व्यवस्थापक से चैट करें।",
+  "Employee support inbox": "कर्मचारी सहायता इनबॉक्स",
+  "Review and reply to employee questions.": "कर्मचारियों के सवाल देखें और जवाब दें।",
+  "Select an employee conversation": "कर्मचारी की बातचीत चुनें",
+  "No support messages yet": "अभी तक कोई सहायता संदेश नहीं",
+  "Send a message": "संदेश भेजें",
+  "Type your message…": "अपना संदेश लिखें…",
+  "Send": "भेजें",
+  "No support conversations yet": "अभी कोई सहायता बातचीत नहीं है",
+  "Messages from employees will appear here.": "कर्मचारियों के संदेश यहाँ दिखाई देंगे।",
+  "Open": "खुला",
+  "Answered": "जवाब दिया गया",
+  "Support message sent.": "सहायता संदेश भेज दिया गया।",
+  "Could not send your message. Please try again.": "आपका संदेश नहीं भेजा जा सका। कृपया फिर कोशिश करें।",
+  "Enter a message (up to 2000 characters).": "संदेश लिखें (अधिकतम 2000 अक्षर)।",
+  "Enter a valid email address.": "सही ईमेल पता दर्ज करें।",
+  "An employee message": "कर्मचारी का संदेश",
+  "A reply from your administrator": "आपके व्यवस्थापक का जवाब",
+  "Attendance or account support": "उपस्थिति या खाते में सहायता",
+  "Show password": "पासवर्ड दिखाएँ",
+  "Hide password": "पासवर्ड छिपाएँ",
+  "Show": "दिखाएँ",
+  "Hide": "छिपाएँ",
+  "Register & continue": "रजिस्टर करें और आगे बढ़ें",
+  "The verification code is invalid. Check the SMS and try again.": "सत्यापन कोड गलत है। SMS देखकर फिर कोशिश करें।",
+  "The verification code expired. Send a new code and try again.": "सत्यापन कोड की समय-सीमा समाप्त हो गई। नया कोड भेजकर फिर कोशिश करें।",
+  "Phone verification could not be completed. Check the number and try again.": "फोन सत्यापन पूरा नहीं हो सका। नंबर जाँचकर फिर कोशिश करें।",
+  "Could not send the SMS code. Check your connection and try again.": "SMS कोड नहीं भेजा जा सका। इंटरनेट जाँचकर फिर कोशिश करें।",
+  "This phone number has sent too many verification requests. Try again later.": "इस फोन नंबर से बहुत अधिक सत्यापन अनुरोध हुए हैं। बाद में फिर कोशिश करें।",
   "Sign in": "साइन इन करें",
-  "OR": "या",
-  "Continue with Google": "Google से जारी रखें",
-  "Google sign-in was cancelled.": "Google साइन-इन रद्द कर दिया गया।",
-  "Google sign-in popup was blocked. Allow popups for this site and try again.": "Google साइन-इन पॉप-अप ब्लॉक हो गया। इस साइट के लिए पॉप-अप की अनुमति देकर फिर कोशिश करें।",
-  "This email already has an account with another sign-in method. Sign in using that method instead.": "इस ईमेल का खाता किसी अन्य तरीके से पहले से मौजूद है। उसी तरीके से साइन इन करें।",
-  "Google sign-in is not enabled yet. Ask the administrator to enable it in Firebase Authentication.": "Google साइन-इन अभी चालू नहीं है। व्यवस्थापक से Firebase Authentication में इसे चालू करने को कहें।",
+  "Open the sign-in link from the same device, or enter the same email address below if you opened it elsewhere.": "उसी डिवाइस से साइन-इन लिंक खोलें, या दूसरे डिवाइस पर खोलने पर नीचे वही ईमेल पता दर्ज करें।",
+  "Email link sent.": "ईमेल लिंक भेज दिया गया।",
+  "The sign-in link is invalid or expired. Request a new link and try again.": "साइन-इन लिंक गलत है या उसकी समय-सीमा समाप्त हो गई। नया लिंक माँगकर फिर कोशिश करें।",
+  "Could not send the sign-in link. Check the address and try again.": "साइन-इन लिंक नहीं भेजा जा सका। ईमेल पता जाँचकर फिर कोशिश करें।",
+  "This sign-in method is not enabled in Firebase Authentication. Ask the administrator to enable it.": "Firebase Authentication में यह साइन-इन तरीका चालू नहीं है। व्यवस्थापक से इसे चालू करने को कहें।",
   "This website's domain is not authorized for sign-in. Ask the administrator to add it in Firebase Authentication settings.": "इस वेबसाइट का डोमेन साइन-इन के लिए अधिकृत नहीं है। व्यवस्थापक से इसे Firebase Authentication सेटिंग में जोड़ने को कहें।",
-  "Google sign-in could not reach Firebase. Check your internet connection and try again.": "Google साइन-इन Firebase से संपर्क नहीं कर पाया। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।",
   "Notifications": "सूचनाएँ",
   "Your notifications": "आपकी सूचनाएँ",
   "Enable phone notifications": "फोन सूचनाएँ चालू करें",
@@ -121,25 +289,11 @@ const hindiTranslations = {
   "Install to your phone": "अपने फोन में इंस्टॉल करें",
   "To install, open your browser menu and choose Add to Home screen or Install app.": "इंस्टॉल करने के लिए ब्राउज़र मेनू खोलें और होम स्क्रीन पर जोड़ें या ऐप इंस्टॉल करें चुनें।",
   "Install app": "ऐप इंस्टॉल करें",
-  "New employees can register here with their Gmail and password, or continue with Google. No invitation or email link is required.": "नए कर्मचारी यहाँ Gmail और पासवर्ड या Google से पंजीकरण कर सकते हैं। किसी निमंत्रण या ईमेल लिंक की आवश्यकता नहीं है।",
   "EMPLOYEE ACCOUNT": "कर्मचारी खाता",
-  "New employee?": "नए कर्मचारी हैं?",
-  "Activate your invited account": "आमंत्रित खाता सक्रिय करें",
-  "Create your employee account": "अपना कर्मचारी खाता बनाएँ",
-  "New employees can register here with their Gmail and password. No invitation or email link is required.": "नए कर्मचारी यहाँ अपने Gmail और पासवर्ड से पंजीकरण कर सकते हैं। किसी निमंत्रण या ईमेल लिंक की आवश्यकता नहीं है।",
-  "Create your": "अपना",
-  "Register with your Gmail address and password. Your account is available immediately.": "अपने Gmail पते और पासवर्ड से पंजीकरण करें। आपका खाता तुरंत इस्तेमाल के लिए तैयार हो जाएगा।",
   "Gmail address": "Gmail पता",
-  "No invitation or email-verification link is required.": "किसी निमंत्रण या ईमेल सत्यापन लिंक की आवश्यकता नहीं है।",
-  "Create employee account": "कर्मचारी खाता बनाएँ",
-  "Employees can now create their own account from the sign-in page.": "कर्मचारी अब साइन-इन पेज से अपना खाता स्वयं बना सकते हैं।",
-  "Already have an account?": "पहले से खाता है?",
-  "Register & continue": "पंजीकरण करें और आगे बढ़ें",
-  "Your account will be ready immediately. You can sign in with this email and password next time.": "आपका खाता तुरंत तैयार हो जाएगा। अगली बार इसी ईमेल और पासवर्ड से साइन इन करें।",
-  "Account created, but setup failed:": "खाता बन गया, लेकिन सेटअप पूरा नहीं हुआ:",
-  "Sign in to finish setup.": "सेटअप पूरा करने के लिए साइन इन करें।",
   "No shift is configured yet. Ask the administrator to add a shift before checking in.": "अभी कोई शिफ़्ट निर्धारित नहीं है। चेक-इन से पहले व्यवस्थापक से शिफ़्ट जोड़ने को कहें।",
   "Protected by Firebase Authentication and Firestore security rules": "Firebase Authentication और Firestore सुरक्षा नियमों द्वारा सुरक्षित",
+  "Protected by Firebase Authentication.": "Firebase Authentication द्वारा सुरक्षित।",
   "AONE SHARMA FURNITURE · TEAM PORTAL": "Aone Sharma Furniture · टीम पोर्टल",
   "Crafted with care.": "सलीके से बनाया गया।",
   "Built by our people.": "हमारी टीम द्वारा बनाया गया।",
@@ -148,15 +302,6 @@ const hindiTranslations = {
   "Reliable shifts.": "भरोसेमंद शिफ़्ट।",
   "Better operations.": "बेहतर संचालन।",
   "ATTENDANCE MANAGEMENT · 01": "उपस्थिति प्रबंधन · 01",
-  "EMPLOYEE ACCOUNT ACTIVATION": "कर्मचारी खाता सक्रिय करना",
-  "Set up your": "अपना",
-  "account.": "खाता सेट करें।",
-  "Your administrator must add your email before you can register.": "पंजीकरण से पहले आपके व्यवस्थापक को आपका ईमेल जोड़ना होगा।",
-  "Invited work email": "आमंत्रित कार्य ईमेल",
-  "Create password": "पासवर्ड बनाएँ",
-  "Activate account": "खाता सक्रिय करें",
-  "Back to sign in": "साइन इन पर वापस जाएँ",
-  "Only administrator-approved email addresses can activate an employee account.": "केवल व्यवस्थापक द्वारा स्वीकृत ईमेल से कर्मचारी खाता सक्रिय किया जा सकता है।",
   "YOUR WORKDAY, MADE SIMPLE": "आपका कार्यदिवस, आसान",
   "Check in.": "चेक-इन करें।",
   "Stay informed.": "जानकारी रखें।",
@@ -175,8 +320,6 @@ const hindiTranslations = {
   "My profile": "मेरी प्रोफ़ाइल",
   "WORKSPACE": "कार्यक्षेत्र",
   "Main navigation": "मुख्य नेविगेशन",
-  "Need a hand?": "मदद चाहिए?",
-  "Contact your factory administrator for account or attendance help.": "खाते या उपस्थिति में मदद के लिए अपने फ़ैक्टरी व्यवस्थापक से संपर्क करें।",
   "Sign out": "साइन आउट",
   "SECURE WORKSPACE": "सुरक्षित कार्यक्षेत्र",
   "System operational": "सिस्टम चालू है",
@@ -285,7 +428,6 @@ const hindiTranslations = {
   "New employees can create an account from the sign-in page.": "नए कर्मचारी साइन-इन पेज से अपना खाता बना सकते हैं।",
   "NEW TEAM MEMBER": "नया टीम सदस्य",
   "Invite employee": "कर्मचारी को आमंत्रित करें",
-  "An invitation is tied to this email. The employee sets their own password during activation.": "निमंत्रण इस ईमेल से जुड़ा है। कर्मचारी सक्रिय करते समय अपना पासवर्ड बनाएँगे।",
   "Full name": "पूरा नाम",
   "Work email": "कार्य ईमेल",
   "Employee ID": "कर्मचारी आईडी",
@@ -394,13 +536,8 @@ const hindiTranslations = {
   "Approved": "स्वीकृत",
   "Rejected": "अस्वीकृत",
   "Something went wrong. Please try again.": "कुछ गड़बड़ हुई। कृपया फिर कोशिश करें।",
-  "Email or password is incorrect.": "ईमेल या पासवर्ड गलत है।",
-  "An account already exists for this email.": "इस ईमेल से खाता पहले से मौजूद है।",
-  "Choose a password with at least 6 characters.": "कम से कम 6 अक्षरों का पासवर्ड चुनें।",
   "Too many attempts. Wait a little and try again.": "कई बार कोशिश की गई। थोड़ी देर बाद फिर प्रयास करें।",
   "You do not have permission to perform that action.": "आपको यह कार्य करने की अनुमति नहीं है।",
-  "Verify your work email using the link we sent. Then sign in again to activate your account.": "अपने कार्य ईमेल पर भेजे गए लिंक से सत्यापन करें। फिर खाता सक्रिय करने के लिए दोबारा साइन इन करें।",
-  "We sent a verification link to your email. Verify it, then sign in to activate your invited employee account.": "आपके ईमेल पर सत्यापन लिंक भेजा है। आमंत्रित कर्मचारी खाता सक्रिय करने के लिए लिंक सत्यापित करके साइन इन करें।",
   "The leave end date must be on or after the start date.": "अवकाश की अंतिम तिथि, प्रारंभ तिथि के बराबर या उसके बाद होनी चाहिए।",
   "Select at least one factory working day.": "फ़ैक्टरी का कम से कम एक कार्यदिवस चुनें।",
   "Choose a valid date range.": "तारीख़ की सही सीमा चुनें।",
@@ -485,24 +622,69 @@ const hindiTranslations = {
   "Invalid": "अमान्य",
   "Language": "भाषा",
   "English": "English",
-  "Hindi": "हिन्दी"
+  "Hindi": "हिन्दी",
+  "MANUFACTURING & SHOWROOM": "निर्माण और शोरूम",
+  "Crafted inside Aone Sharma Furniture": "Aone Sharma Furniture के अंदर निर्मित",
+  "Precision 3D woodworking, heritage joinery, and bespoke furniture built by our people.": "सटीक 3D वुडवर्किंग, बेहतरीन जॉइनरी और हमारी टीम द्वारा निर्मित कस्टम फर्नीचर।",
+  "Precision CNC Production": "सटीक CNC उत्पादन",
+  "Automated solid walnut and teak shaping lines delivering consistent finish.": "सॉलिड वॉलनट और सागवान पर उच्च-सटीकता वाली CNC कटिंग और फिनिश।",
+  "Master Timber Joinery": "उत्कृष्ट टिम्बर जॉइनरी",
+  "Hand-fitted dovetail joints paired with brushed brass inlay hardware.": "हाथ से बनी डवटेल जॉइनरी और ब्रश्ड ब्रास इनले की बारीक कारीगरी।",
+  "Bespoke Showroom Collection": "लक्ज़री शोरूम कलेक्शन",
+  "Signature architectural sofas, dining tables, and custom interiors.": "सिग्नेचर सोफ़ा, डाइनिंग टेबल और आधुनिक कस्टम इंटीरियर कलेक्शन।",
+  "CNC LINE": "CNC लाइन",
+  "CRAFTSMANSHIP": "कारीगरी",
+  "SHOWROOM": "शोरूम",
+  "Order Custom Furniture on WhatsApp": "WhatsApp पर कस्टम फर्नीचर ऑर्डर करें",
+  "Teal Velvet": "टील वेलवेट",
+  "Ivory Linen": "आइवरी लिनन",
+  "Royal Brass": "रॉयल ब्रास",
+  "Dark Walnut": "डार्क वॉलनट",
+  "Holiday": "अवकाश (छुट्टी)",
+  "Voice alerts ON": "आवाज़ सूचना चालू",
+  "Voice alerts OFF": "आवाज़ सूचना बंद",
+  "Today's absences": "आज अनुपस्थित कर्मचारी",
+  "Work anniversaries": "कार्य वर्षगाँठ",
+  "ID Card": "आईडी कार्ड",
+  "Print ID Card": "आईडी कार्ड प्रिंट करें",
+  "Export Payroll CSV": "पेरोल CSV निर्यात करें",
+  "Approve all pending": "सभी लंबित स्वीकृत करें",
+  "Share on WhatsApp": "WhatsApp पर भेजें"
 };
-const translationEntries = Object.entries(hindiTranslations).sort(([left], [right]) => right.length - left.length);
-const translateText = (value) => state.language === "hi"
-  ? translationEntries.reduce((text, [english, hindi]) => text.replaceAll(english, hindi), value)
-  : value;
+const translationMap = new Map(Object.entries(hindiTranslations));
+const phraseTranslationEntries = Object.entries(hindiTranslations)
+  .filter(([english]) => english.includes(" ") && english.length >= 12)
+  .sort(([left], [right]) => right.length - left.length);
+const translateText = (value) => {
+  if (state.language !== "hi" || !value) return value;
+  const trimmed = value.trim();
+  if (!trimmed) return value;
+  const exact = translationMap.get(trimmed);
+  if (exact !== undefined) return value.replace(trimmed, exact);
+  return phraseTranslationEntries.reduce(
+    (text, [english, hindi]) => (text.includes(english) ? text.replaceAll(english, hindi) : text),
+    value
+  );
+};
+
+function isUserContentNode(node) {
+  const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+  return Boolean(element?.closest?.(".support-message p, .announcement-item p, [data-no-translate]"));
+}
 
 function localize(root) {
   if (state.language !== "hi" || !root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
+    if (isUserContentNode(node)) continue;
     const translated = translateText(node.nodeValue);
     if (translated !== node.nodeValue) node.nodeValue = translated;
   }
 
   if (root.nodeType === Node.ELEMENT_NODE) {
     for (const element of [root, ...root.querySelectorAll("*")]) {
+      if (isUserContentNode(element)) continue;
       for (const attribute of ["placeholder", "aria-label", "title"]) {
         const value = element.getAttribute(attribute);
         if (value) {
@@ -518,20 +700,21 @@ function setLanguage(language) {
   state.language = language === "hi" ? "hi" : "en";
   localStorage.setItem(LANGUAGE_KEY, state.language);
   document.documentElement.lang = state.language;
-  const email = document.querySelector('input[name="email"]')?.value || "";
-  const password = document.querySelector('input[name="password"]')?.value || "";
+  const email = document.querySelector('input[name="emailAddress"]')?.value || state.emailAddress;
   const message = state.authMessage;
   if (state.user && appRoot.querySelector(".app-shell")) {
     renderWorkspace();
+  } else if (state.authView === "employee-profile") {
+    renderEmployeeProfileSetup(state.authMessage);
+  } else if (state.authView === "password-reset") {
+    renderPasswordReset(state.authMessage, state.authSuccess);
   } else if (state.authView === "signup") {
-    renderSignup(message);
+    renderSignup(state.authMessage);
   } else {
     renderAuth(message);
   }
-  const emailInput = document.querySelector('input[name="email"]');
-  const passwordInput = document.querySelector('input[name="password"]');
+  const emailInput = document.querySelector('input[name="emailAddress"]');
   if (emailInput) emailInput.value = email;
-  if (passwordInput) passwordInput.value = password;
 }
 
 function languageButton(className = "") {
@@ -551,13 +734,16 @@ const localizationObserver = new MutationObserver((mutations) => {
   for (const mutation of mutations) {
     if (mutation.type === "childList") {
       mutation.addedNodes.forEach((node) => {
+        if (isUserContentNode(node)) return;
         if (node.nodeType === Node.TEXT_NODE) node.nodeValue = translateText(node.nodeValue);
         else if (node.nodeType === Node.ELEMENT_NODE) localize(node);
       });
     } else if (mutation.type === "characterData") {
+      if (isUserContentNode(mutation.target)) continue;
       const translated = translateText(mutation.target.nodeValue);
       if (translated !== mutation.target.nodeValue) mutation.target.nodeValue = translated;
     } else if (mutation.type === "attributes") {
+      if (isUserContentNode(mutation.target)) continue;
       const value = mutation.target.getAttribute(mutation.attributeName);
       if (value) {
         const translated = translateText(value);
@@ -584,20 +770,37 @@ const icons = {
   menu: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  building: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M14 8v14c0 3 2 5 5 5h16M19 27l-4 13M33 27l4 13M19 8h14v14M9 40h30" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M23 40v-7h8v7" stroke="#ffe08a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  building: '<img class="brand-logo-img" src="./icons/aone-192.png?v=20261227-2" alt="Aone Sharma Furniture logo" decoding="async">',
   alert: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5v5m0 4h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  support: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-9.5a7.5 7.5 0 1 1 15 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  download: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  download: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5m9.5-5.5A7 7 0 0 0 6 8l-2 4m16 0-2 4a7 7 0 0 1-12.5 1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[char]);
 const todayKey = (date = new Date()) => factoryLocalTime(date).date;
-const isMobileBrowser = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+function monthStartDate(dateKey) {
+  return new Date(`${dateKey.slice(0, 7)}-01T00:00:00+05:30`);
+}
+
+function toggleTheme() {
+  state.theme = state.theme === "dark" ? "light" : "dark";
+  localStorage.setItem(THEME_KEY, state.theme);
+  document.documentElement.classList.toggle("theme-dark", state.theme === "dark");
+  setAmbientTheme(state.theme === "dark");
+  if (state.user && appRoot.querySelector(".app-shell")) renderWorkspace();
+  else enhanceAuth3d();
+}
 const dateLabel = (date) => date ? new Intl.DateTimeFormat(state.language === "hi" ? "hi-IN" : undefined, { dateStyle: "medium" }).format(new Date(`${date}T12:00:00`)) : "—";
 const attendanceDate = (record) => record?.workDate || (record?.checkIn?.toDate ? todayKey(record.checkIn.toDate()) : "");
-const attendanceId = (uid, date = new Date()) => `${uid}_${date.getUTCFullYear()}_${date.getUTCMonth() + 1}_${date.getUTCDate()}`;
+const attendanceId = (uid, date = new Date()) => {
+  const localDate = factoryLocalTime(date).date;
+  const [year, month, day] = localDate.split("-").map(Number);
+  return `${uid}_${year}_${month}_${day}`;
+};
 const timeLabel = (value) => value?.toDate
   ? new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(value.toDate())
   : "—";
@@ -637,16 +840,18 @@ const overtimeMinutes = (record, employee) => {
   const checkOut = record.checkOut.toDate();
   if (!checkIn) return 0;
 
-  const scheduledStart = new Date(checkIn);
-  scheduledStart.setHours(Math.floor(shiftStart / 60), shiftStart % 60, 0, 0);
-  const checkInMinute = checkIn.getHours() * 60 + checkIn.getMinutes();
+  // Evaluate explicitly in Asia/Kolkata (IST) regardless of device timezone
+  const localIn = factoryLocalTime(checkIn);
+  const checkInMinute = localIn.minute;
+  let startDateKey = localIn.date;
   if (shiftEnd <= shiftStart && checkInMinute < shiftStart && checkInMinute < 720) {
-    scheduledStart.setDate(scheduledStart.getDate() - 1);
+    startDateKey = new Date(new Date(`${startDateKey}T12:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
   }
-  const scheduledEnd = new Date(scheduledStart.getTime() + shiftDurationMinutes * 60000);
-  const completedShiftEnd = new Date(checkIn.getTime() + shiftDurationMinutes * 60000);
-  const overtimeStartsAt = Math.max(scheduledEnd.getTime(), completedShiftEnd.getTime());
-  return Math.max(0, Math.floor((checkOut.getTime() - overtimeStartsAt) / 60000));
+  const scheduledStartMs = factoryTimestamp(startDateKey, shift.startTime).toDate().getTime();
+  const scheduledEndMs = scheduledStartMs + shiftDurationMinutes * 60_000;
+  const completedShiftEndMs = checkIn.getTime() + shiftDurationMinutes * 60_000;
+  const overtimeStartsAt = Math.max(scheduledEndMs, completedShiftEndMs);
+  return Math.max(0, Math.floor((checkOut.getTime() - overtimeStartsAt) / 60_000));
 };
 const formatOvertime = (minutes) => {
   if (!minutes) return state.language === "hi" ? "कोई ओवरटाइम नहीं" : "None";
@@ -662,13 +867,14 @@ const isLate = (record, employee) => {
   if (!record?.checkIn || !shift) return false;
   const checkIn = record.checkIn.toDate();
   const startMinute = minutesOfDay(shift.startTime);
-  const scheduledStart = new Date(checkIn);
-  scheduledStart.setHours(Math.floor(startMinute / 60), startMinute % 60, 0, 0);
-  const checkInMinute = checkIn.getHours() * 60 + checkIn.getMinutes();
+  const localIn = factoryLocalTime(checkIn);
+  const checkInMinute = localIn.minute;
+  let startDateKey = localIn.date;
   if (minutesOfDay(shift.endTime) <= startMinute && checkInMinute < startMinute && checkInMinute < 720) {
-    scheduledStart.setDate(scheduledStart.getDate() - 1);
+    startDateKey = new Date(new Date(`${startDateKey}T12:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
   }
-  return checkIn.getTime() > scheduledStart.getTime() + Number(shift.graceMinutes || 0) * 60000;
+  const scheduledStartMs = factoryTimestamp(startDateKey, shift.startTime).toDate().getTime();
+  return checkIn.getTime() > scheduledStartMs + Number(shift.graceMinutes || 0) * 60_000;
 };
 const attendanceStatus = (record, employee) => {
   if (!record?.checkIn) return "Absent";
@@ -689,19 +895,25 @@ const showToast = (message, type = "success") => {
 };
 const errorMessage = (error) => {
   const messages = {
-    "auth/invalid-credential": "Email or password is incorrect.",
-    "auth/email-already-in-use": "An account already exists for this email.",
-    "auth/account-exists-with-different-credential": "This email already has an account with another sign-in method. Sign in using that method instead.",
-    "auth/popup-closed-by-user": "Google sign-in was cancelled.",
-    "auth/popup-blocked": "Google sign-in popup was blocked. Allow popups for this site and try again.",
-    "auth/redirect-cancelled-by-user": "Google sign-in was cancelled.",
-    "auth/web-storage-unsupported": "Google sign-in needs browser storage. Enable cookies and site data, then try again.",
-    "auth/operation-not-supported-in-this-environment": "Google sign-in is not supported in this browser. Open the website in Chrome or Safari and try again.",
-    "auth/operation-not-allowed": "Google sign-in is not enabled yet. Ask the administrator to enable it in Firebase Authentication.",
-    "auth/unauthorized-domain": "This website's domain is not authorized for sign-in. Ask the administrator to add it in Firebase Authentication settings.",
-    "auth/network-request-failed": "Google sign-in could not reach Firebase. Check your internet connection and try again.",
+    "auth/operation-not-allowed": "This sign-in method is not enabled in Firebase Authentication. Ask the administrator to enable it.",
+    "auth/billing-not-enabled": "Firebase requires the Blaze (pay-as-you-go) plan to send real phone verification SMS. Use Gmail and password or Google sign-in instead.",
+    "auth/invalid-credential": "The Gmail address or password is incorrect.",
+    "auth/user-not-found": "No account was found for that Gmail address.",
+    "auth/wrong-password": "The Gmail address or password is incorrect.",
+    "auth/email-already-in-use": "An account already exists for this Gmail address. Sign in or use password recovery.",
     "auth/weak-password": "Choose a password with at least 6 characters.",
+    "auth/unauthorized-domain": "This website's domain is not authorized for sign-in. Ask the administrator to add it in Firebase Authentication settings.",
+    "auth/network-request-failed": "Could not send the SMS code. Check your connection and try again.",
+    "auth/invalid-phone-number": "Enter exactly 10 mobile digits after +91. Do not add another country code.",
+    "auth/invalid-verification-code": "The verification code is invalid. Check the SMS and try again.",
+    "auth/code-expired": "The verification code expired. Send a new code and try again.",
+    "auth/captcha-check-failed": "Phone verification could not be completed. Check the number and try again.",
+    "auth/quota-exceeded": "This phone number has sent too many verification requests. Try again later.",
     "auth/too-many-requests": "Too many attempts. Wait a little and try again.",
+    "auth/popup-blocked": "Google sign-in was blocked by your browser. Allow pop-ups for this website, then try again.",
+    "auth/popup-closed-by-user": "Google sign-in was cancelled before it finished. Try again and keep the Google window open.",
+    "auth/cancelled-popup-request": "Another Google sign-in window is already open. Finish that sign-in or close it and try again.",
+    "auth/web-storage-unsupported": "Google sign-in needs browser storage. Enable cookies and site data for this website, then try again.",
     "permission-denied": "You do not have permission to perform that action."
   };
   return messages[error?.code] || error?.message || "Something went wrong. Please try again.";
@@ -716,9 +928,60 @@ const setBusy = (busy) => {
   });
 };
 
+const BRAND_LOGO_3D_PRINT = `${window.location.origin}/icons/aone-512.png?v=20261227-2`;
+
+function factoryShowcaseSection(compact = false) {
+  const waNumber = state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || "";
+  const quoteHref = whatsAppUrl(waNumber, "Hello Aone Sharma Furniture, I would like a quote for custom furniture.");
+  const cards = [
+    {
+      tag: "CNC LINE",
+      title: "Precision CNC Production",
+      copy: "Automated solid walnut and teak shaping lines delivering consistent finish.",
+      src: "./assets/factory-cnc.jpg"
+    },
+    {
+      tag: "CRAFTSMANSHIP",
+      title: "Master Timber Joinery",
+      copy: "Hand-fitted dovetail joints paired with brushed brass inlay hardware.",
+      src: "./assets/factory-joinery.jpg"
+    },
+    {
+      tag: "SHOWROOM",
+      title: "Bespoke Showroom Collection",
+      copy: "Signature architectural sofas, dining tables, and custom interiors.",
+      src: "./assets/factory-showroom.jpg"
+    }
+  ];
+  return `<section class="factory-showcase ${compact ? "is-compact" : ""}" aria-label="Aone Sharma Furniture manufacturing and showroom showcase">
+    <div class="showcase-header">
+      <div>
+        <div class="eyebrow">MANUFACTURING &amp; SHOWROOM</div>
+        <h2>Crafted inside Aone Sharma Furniture</h2>
+        <p>Precision 3D woodworking, heritage joinery, and bespoke furniture built by our people.</p>
+      </div>
+      <a class="button primary showcase-wa-cta" href="${escapeHtml(quoteHref)}" target="_blank" rel="noopener noreferrer">Order Custom Furniture on WhatsApp</a>
+    </div>
+    <div class="showcase-grid">
+      ${cards.map((card) => `<article class="showcase-card" role="button" tabindex="0" data-lightbox-src="${card.src}" data-lightbox-title="${escapeHtml(card.title)}" data-lightbox-copy="${escapeHtml(card.copy)}" aria-label="Preview ${escapeHtml(card.title)}">
+        <div class="showcase-media">
+          <img src="${card.src}" alt="${escapeHtml(card.title)}" loading="lazy" decoding="async">
+          <span class="showcase-tag">${escapeHtml(card.tag)}</span>
+          <span class="showcase-zoom-hint">⤢</span>
+        </div>
+        <div class="showcase-body">
+          <h3>${escapeHtml(card.title)}</h3>
+          <p>${escapeHtml(card.copy)}</p>
+        </div>
+      </article>`).join("")}
+    </div>
+  </section>`;
+}
+
 function renderAuth(message = "") {
   state.authView = "login";
   state.authMessage = message;
+  state.authSuccess = false;
   appRoot.innerHTML = `
     ${languageButton("auth-language")}
     <section class="auth-shell">
@@ -733,24 +996,86 @@ function renderAuth(message = "") {
         ${!isFirebaseConfigured ? `<div class="notice error"><strong>Firebase setup required.</strong><br>Verify the public Firebase web app settings in <code>firebase-config-public.js</code> before signing in.</div>` : ""}
         ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
         <form id="login-form" class="stack-form">
-          <label>Email address<input name="email" type="email" autocomplete="username" placeholder="you@factory.com" required></label>
-          <label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required></label>
+          <label>Gmail address<input name="email" type="email" autocomplete="username" placeholder="you@gmail.com" value="${escapeHtml(state.emailAddress)}" required></label>
+          <label>Password<span class="password-field"><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required><button class="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button></span></label>
           <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Sign in <span>→</span></button>
         </form>
+        <p class="auth-foot auth-reset-link"><button id="forgot-password" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Forgot password?</button></p>
         <div class="auth-divider"><span>OR</span></div>
         ${googleSignInButton()}
-        <div class="auth-divider"><span>EMPLOYEE SIGN IN</span></div>
-        <p class="auth-foot">New employee? <button id="show-signup" class="text-button" ${!isFirebaseConfigured ? "disabled" : ""}>Create your employee account</button></p>
-        <p class="security-caption">New employees can register here with their Gmail and password, or continue with Google. No invitation or email link is required.</p>
+        <p class="auth-foot">New employee? <button id="show-signup" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Create your employee account</button></p>
+        <p class="security-caption">Sign in with Gmail and password or Google.</p>
         <div class="security-caption"><span>◈</span> Protected by Firebase Authentication and Firestore security rules</div>
       </div>
       <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p><span>ATTENDANCE MANAGEMENT · 01</span></div>
-    </section>`;
+    </section>
+    ${factoryShowcaseSection(false)}`;
   localize(appRoot);
   bindLanguageButton();
-  document.querySelector("#login-form")?.addEventListener("submit", login);
+  bindPasswordVisibility();
+  document.querySelector("#login-form")?.addEventListener("submit", loginWithPassword);
+  document.querySelector("#forgot-password")?.addEventListener("click", () => renderPasswordReset());
   document.querySelector("#google-login")?.addEventListener("click", loginWithGoogle);
   document.querySelector("#show-signup")?.addEventListener("click", () => renderSignup());
+  enhanceAuth3d();
+}
+
+function renderPasswordReset(message = "", success = false) {
+  state.authView = "password-reset";
+  state.authMessage = message;
+  state.authSuccess = success;
+  appRoot.innerHTML = `
+    ${languageButton("auth-language")}
+    <section class="auth-shell">
+      <div class="auth-brand"><div class="brand-mark">${icons.building}</div><span>AONE <small>SHARMA FURNITURE</small></span></div>
+      <div class="auth-card">
+        <div class="eyebrow">ACCOUNT RECOVERY</div><h1>Reset your<br><span>password.</span></h1>
+        <p class="auth-subtitle">Enter your email and we'll send you a password reset link.</p>
+        ${message ? `<div class="notice ${success ? "info" : "error"}" role="${success ? "status" : "alert"}">${escapeHtml(message)}</div>` : ""}
+        <form id="password-reset-form" class="stack-form">
+          <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@gmail.com" value="${escapeHtml(state.emailAddress)}" required></label>
+          <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Send reset link <span>→</span></button>
+        </form>
+        <p class="auth-foot"><button id="back-to-login" class="text-button" type="button">Back to sign in</button></p>
+        <div class="security-caption">Protected by Firebase Authentication.</div>
+      </div>
+      <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p><span>ATTENDANCE MANAGEMENT · 01</span></div>
+    </section>
+    ${factoryShowcaseSection(false)}`;
+  localize(appRoot);
+  bindLanguageButton();
+  document.querySelector("#password-reset-form")?.addEventListener("submit", requestPasswordReset);
+  document.querySelector("#back-to-login")?.addEventListener("click", () => renderAuth());
+  enhanceAuth3d();
+}
+
+async function requestPasswordReset(event) {
+  event.preventDefault();
+  if (!isFirebaseConfigured || state.authFlow) return;
+  const email = emailKey(new FormData(event.currentTarget).get("email"));
+  state.emailAddress = email;
+  state.authFlow = true;
+  setBusy(true);
+  try {
+    auth.languageCode = state.language === "hi" ? "hi" : "en";
+    await sendPasswordResetEmail(auth, email);
+    renderPasswordReset("If an account exists for this email, a password reset link has been sent.", true);
+  } catch (error) {
+    if (error?.code === "auth/user-not-found") {
+      renderPasswordReset("If an account exists for this email, a password reset link has been sent.", true);
+    } else {
+      console.error("Password reset email could not be sent.", error);
+      const message = error?.code === "auth/invalid-email"
+        ? "Enter a valid email address."
+        : error?.code === "auth/network-request-failed"
+          ? "Could not send the password reset email. Check your connection and try again."
+          : errorMessage(error);
+      renderPasswordReset(message);
+    }
+  } finally {
+    state.authFlow = false;
+    setBusy(false);
+  }
 }
 
 function renderSignup(message = "") {
@@ -762,26 +1087,29 @@ function renderSignup(message = "") {
       <div class="auth-brand"><div class="brand-mark">${icons.building}</div><span>AONE <small>SHARMA FURNITURE</small></span></div>
       <div class="auth-card">
         <div class="eyebrow">EMPLOYEE ACCOUNT</div><h1>Create your<br><span>account.</span></h1>
-        <p class="auth-subtitle">Register with your Gmail address and password. Your account is available immediately.</p>
+        <p class="auth-subtitle">Register with your Gmail address and password to access your attendance workspace.</p>
         ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
         <form id="signup-form" class="stack-form">
           <label>Full name<input name="fullName" type="text" autocomplete="name" maxlength="90" required></label>
           <label>Gmail address<input name="email" type="email" autocomplete="email" placeholder="you@gmail.com" required></label>
-          <label>Create password<input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
-          <button class="button primary wide" type="submit">Register &amp; continue <span>→</span></button>
+          <label>Create password<span class="password-field"><input name="password" type="password" autocomplete="new-password" minlength="6" required><button class="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button></span></label>
+          <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}>Register &amp; continue <span>→</span></button>
         </form>
         <div class="auth-divider"><span>OR</span></div>
         ${googleSignInButton()}
-        <p class="auth-foot">Already have an account? <button id="back-login" class="text-button">Sign in</button></p>
-        <div class="security-caption">No invitation or email-verification link is required.</div>
+        <p class="auth-foot">Already have an account? <button id="back-login" class="text-button" type="button">Sign in</button></p>
+        <div class="security-caption">Create an account with your Gmail address and password. No email link is required.</div>
       </div>
       <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Check in.<br>Stay informed.<br><b>Get home on time.</b></p><span>EMPLOYEE PORTAL · 02</span></div>
-    </section>`;
+    </section>
+    ${factoryShowcaseSection(false)}`;
   localize(appRoot);
   bindLanguageButton();
+  bindPasswordVisibility();
   document.querySelector("#signup-form")?.addEventListener("submit", signup);
   document.querySelector("#google-login")?.addEventListener("click", loginWithGoogle);
   document.querySelector("#back-login")?.addEventListener("click", () => renderAuth());
+  enhanceAuth3d();
 }
 
 function googleSignInButton() {
@@ -791,67 +1119,39 @@ function googleSignInButton() {
   </button>`;
 }
 
-function renderOfflineWorkspace(error) {
-  appRoot.innerHTML = `
-    <section class="offline-shell">
-      <div class="offline-card">
-        <div class="brand-mark">${icons.building}</div>
-        <div class="eyebrow">CONNECTION INTERRUPTED</div>
-        <h1>Can't reach your workspace.</h1>
-        <p class="auth-subtitle">Your account is still signed in. Reconnect to the internet and retry. We'll also retry automatically when the connection returns.</p>
-        <div class="notice error" role="alert">${escapeHtml(errorMessage(error))}</div>
-        <button id="retry-workspace" class="button primary wide" type="button">Retry now</button>
-      </div>
-    </section>`;
-  document.querySelector("#retry-workspace")?.addEventListener("click", retryWorkspace);
+function bindPasswordVisibility() {
+  document.querySelectorAll(".password-visibility").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = button.closest(".password-field")?.querySelector("input");
+      if (!input) return;
+      const isVisible = input.type === "password";
+      input.type = isVisible ? "text" : "password";
+      button.setAttribute("aria-pressed", String(isVisible));
+      button.setAttribute("aria-label", translateText(isVisible ? "Hide password" : "Show password"));
+      button.textContent = translateText(isVisible ? "Hide" : "Show");
+    });
+  });
 }
 
-function renderWorkspaceLoadError(error) {
-  appRoot.innerHTML = `
-    <section class="offline-shell">
-      <div class="offline-card">
-        <div class="brand-mark">${icons.building}</div>
-        <div class="eyebrow">WORKSPACE LOAD ERROR</div>
-        <h1>You're signed in, but your workspace couldn't load.</h1>
-        <p class="auth-subtitle">Your Google account is still signed in. Check the message below, then retry after the issue is resolved.</p>
-        <div class="notice error" role="alert">${escapeHtml(errorMessage(error))}</div>
-        <button id="retry-workspace" class="button primary wide" type="button">Retry now</button>
-      </div>
-    </section>`;
-  document.querySelector("#retry-workspace")?.addEventListener("click", retryWorkspace);
-}
-
-async function retryWorkspace() {
-  if (state.workspaceRetrying || !auth?.currentUser) return;
-  state.workspaceRetrying = true;
-  appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
-  try {
-    state.user = auth.currentUser;
-    await loadWorkspace();
-  } catch (error) {
-    if (isOfflineError(error)) {
-      renderOfflineWorkspace(error);
-      return;
-    }
-    renderWorkspaceLoadError(error);
-  } finally {
-    state.workspaceRetrying = false;
-  }
-}
-
-async function login(event) {
+async function loginWithPassword(event) {
   event.preventDefault();
-  if (!isFirebaseConfigured) return;
+  if (!isFirebaseConfigured || state.authFlow) return;
   const values = new FormData(event.currentTarget);
+  const email = emailKey(values.get("email"));
+  state.emailAddress = email;
   state.authFlow = true;
   setBusy(true);
   try {
-    const credentials = await signInWithEmailAndPassword(auth, values.get("email").trim(), values.get("password"));
+    const credentials = await signInWithEmailAndPassword(auth, email, values.get("password"));
     state.user = credentials.user;
-    state.authMessage = "";
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
     localize(appRoot);
-    await loadWorkspace();
+    try {
+      await loadWorkspace();
+    } catch (error) {
+      if (isOfflineError(error)) renderOfflineWorkspace(error);
+      else renderWorkspaceLoadError(error);
+    }
   } catch (error) {
     if (isOfflineError(error)) {
       renderOfflineWorkspace(error);
@@ -880,30 +1180,16 @@ async function loginWithGoogle() {
   try {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    if (isMobileBrowser()) {
-      await signInWithRedirect(auth, provider);
-      return;
-    }
-    try {
-      const credentials = await signInWithPopup(auth, provider);
-      googleAccountSignedIn = true;
-      state.user = credentials.user;
-    } catch (error) {
-      if (error.code !== "auth/popup-blocked") throw error;
-      await signInWithRedirect(auth, provider);
-      return;
-    }
-    state.authMessage = "";
+    const credentials = await signInWithPopup(auth, provider);
+    googleAccountSignedIn = true;
+    state.user = credentials.user;
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
     localize(appRoot);
     try {
-      await loadWorkspace();
+      await completeVerifiedSignIn(credentials.user, { allowEmployeeSetup: state.authView === "signup" });
     } catch (error) {
-      if (isOfflineError(error)) {
-        renderOfflineWorkspace(error);
-        return;
-      }
-      renderWorkspaceLoadError(error);
+      if (isOfflineError(error)) renderOfflineWorkspace(error);
+      else renderWorkspaceLoadError(error);
     }
   } catch (error) {
     if (isOfflineError(error)) {
@@ -932,9 +1218,15 @@ async function loginWithGoogle() {
 
 async function signup(event) {
   event.preventDefault();
+  if (!isFirebaseConfigured || state.authFlow) return;
   const values = new FormData(event.currentTarget);
   const email = emailKey(values.get("email"));
   const fullName = values.get("fullName").trim();
+  if (!fullName) {
+    renderSignup("Enter your full name.");
+    return;
+  }
+  state.emailAddress = email;
   state.authFlow = true;
   setBusy(true);
   let accountCreated = false;
@@ -943,18 +1235,15 @@ async function signup(event) {
     accountCreated = true;
     await updateProfile(credentials.user, { displayName: fullName });
     state.user = credentials.user;
-    state.authMessage = "";
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
     localize(appRoot);
-    await loadWorkspace();
+    await loadWorkspace({ createEmployeeProfile: true });
   } catch (error) {
-    if (isOfflineError(error)) {
-      renderOfflineWorkspace(error);
+    if (accountCreated) {
+      renderWorkspaceLoadError(error, { createEmployeeProfile: true });
       return;
     }
-    let message = accountCreated
-      ? `Account created, but setup failed: ${errorMessage(error)} Sign in to finish setup.`
-      : errorMessage(error);
+    let message = errorMessage(error);
     if (auth.currentUser) {
       try {
         await signOut(auth);
@@ -962,15 +1251,175 @@ async function signup(event) {
         message += ` Sign-out also failed: ${errorMessage(signOutError)}`;
       }
     }
-    if (accountCreated) renderAuth(message);
-    else renderSignup(message);
+    renderSignup(message);
   } finally {
     state.authFlow = false;
     setBusy(false);
   }
 }
 
-async function loadWorkspace() {
+function renderEmployeeProfileSetup(message = "") {
+  state.authView = "employee-profile";
+  state.authMessage = message;
+  appRoot.innerHTML = `
+    ${languageButton("auth-language")}
+    <section class="auth-shell">
+      <div class="auth-brand"><div class="brand-mark">${icons.building}</div><span>AONE <small>SHARMA FURNITURE</small></span></div>
+      <div class="auth-card">
+        <div class="eyebrow">EMPLOYEE ACCOUNT</div><h1>Complete your<br><span>profile.</span></h1>
+        <p class="auth-subtitle">Enter your name to finish setting up your employee account. Administrator accounts must be configured by the Firebase project owner.</p>
+        ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
+        <form id="employee-profile-form" class="stack-form">
+          <label>Enter your full name<input name="fullName" type="text" autocomplete="name" maxlength="90" value="${escapeHtml(state.employeeProfileName)}" required></label>
+          <button class="button primary wide" type="submit">Finish account setup <span>→</span></button>
+        </form>
+        <div class="security-caption">${escapeHtml(state.user?.phoneNumber || state.user?.email || "")}</div>
+      </div>
+      <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Check in.<br>Stay informed.<br><b>Get home on time.</b></p><span>EMPLOYEE PORTAL · 02</span></div>
+    </section>
+    ${factoryShowcaseSection(false)}`;
+  localize(appRoot);
+  bindLanguageButton();
+  document.querySelector("#employee-profile-form")?.addEventListener("submit", finishEmployeeProfile);
+  document.querySelector("#employee-profile-form [name='fullName']")?.addEventListener("input", (event) => {
+    state.employeeProfileName = event.currentTarget.value;
+  });
+  enhanceAuth3d();
+}
+
+function renderOfflineWorkspace(error, { createEmployeeProfile = false } = {}) {
+  appRoot.innerHTML = `
+    <section class="offline-shell">
+      <div class="offline-card">
+        <div class="brand-mark">${icons.building}</div>
+        <div class="eyebrow">CONNECTION INTERRUPTED</div>
+        <h1>Can't reach your workspace.</h1>
+        <p class="auth-subtitle">Your account is still signed in. Reconnect to the internet and retry. We'll also retry automatically when the connection returns.</p>
+        <div class="notice error" role="alert">${escapeHtml(errorMessage(error))}</div>
+        <button id="retry-workspace" class="button primary wide" type="button">Retry now</button>
+      </div>
+    </section>`;
+  document.querySelector("#retry-workspace")?.addEventListener("click", () => retryWorkspace({ createEmployeeProfile }));
+  unmountAuthScene();
+  unmountHeroShowcase();
+  refreshTilt3d(appRoot);
+}
+
+function renderWorkspaceLoadError(error, { createEmployeeProfile = false } = {}) {
+  appRoot.innerHTML = `
+    <section class="offline-shell">
+      <div class="offline-card">
+        <div class="brand-mark">${icons.building}</div>
+        <div class="eyebrow">WORKSPACE LOAD ERROR</div>
+        <h1>You're signed in, but your workspace couldn't load.</h1>
+        <p class="auth-subtitle">Your account is still signed in. Check the message below, then retry after the issue is resolved.</p>
+        <div class="notice error" role="alert">${escapeHtml(errorMessage(error))}</div>
+        <button id="retry-workspace" class="button primary wide" type="button">Retry now</button>
+        <button id="workspace-sign-out" class="button outline wide" type="button">Sign out</button>
+      </div>
+    </section>`;
+  document.querySelector("#retry-workspace")?.addEventListener("click", () => retryWorkspace({ createEmployeeProfile }));
+  document.querySelector("#workspace-sign-out")?.addEventListener("click", async () => {
+    try {
+      await signOut(auth);
+    } catch (signOutError) {
+      showToast(errorMessage(signOutError), "error");
+    }
+  });
+  unmountAuthScene();
+  unmountHeroShowcase();
+  refreshTilt3d(appRoot);
+}
+
+async function retryWorkspace({ createEmployeeProfile = false } = {}) {
+  if (state.workspaceRetrying || !auth?.currentUser) return;
+  state.workspaceRetrying = true;
+  appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
+  try {
+    state.user = auth.currentUser;
+    await loadWorkspace({ createEmployeeProfile });
+  } catch (error) {
+    if (isOfflineError(error)) {
+      renderOfflineWorkspace(error);
+      return;
+    }
+    renderWorkspaceLoadError(error, { createEmployeeProfile });
+  } finally {
+    state.workspaceRetrying = false;
+  }
+}
+
+function getOptionalCheckinLocation() {
+  if (!navigator.geolocation) {
+    return Promise.resolve({ location: null, message: "This device does not support location. Check-in can continue without it." });
+  }
+  return new Promise((resolve) => {
+    try {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          const location = {
+            latitude: Number(coords.latitude.toFixed(4)),
+            longitude: Number(coords.longitude.toFixed(4)),
+            accuracyMeters: Math.min(10000, Math.max(0, Number(coords.accuracy.toFixed(1))))
+          };
+          resolve({ location, message: "" });
+        },
+        (error) => {
+          const message = error.code === error.PERMISSION_DENIED
+            ? "Location permission was not granted. Check-in was saved without location."
+            : "Location could not be read. Check-in was saved without location.";
+          resolve({ location: null, message });
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+    } catch {
+      resolve({ location: null, message: "Location could not be requested. Check-in was saved without location." });
+    }
+  });
+}
+
+async function completeVerifiedSignIn(user, { allowEmployeeSetup = false } = {}) {
+  state.user = user;
+  const token = await user.getIdTokenResult(true);
+  if (token.claims.isAdmin !== true) {
+    const profile = await getDoc(doc(db, "users", user.uid));
+    if (!profile.exists()) {
+      if (allowEmployeeSetup) {
+        renderEmployeeProfileSetup();
+        return;
+      }
+      throw new Error("This account has no employee profile. If this should be the administrator account, ask the Firebase project owner to grant the isAdmin: true custom claim to this exact account. To create a new employee account, return to sign-in and choose Create your employee account.");
+    }
+  }
+  appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
+  localize(appRoot);
+  await loadWorkspace({ createEmployeeProfile: true });
+}
+
+async function finishEmployeeProfile(event) {
+  event.preventDefault();
+  if (!auth.currentUser || state.authFlow) return;
+  const fullName = new FormData(event.currentTarget).get("fullName").trim();
+  if (!fullName) return;
+  state.employeeProfileName = fullName;
+  state.authFlow = true;
+  setBusy(true);
+  try {
+    await updateProfile(auth.currentUser, { displayName: fullName });
+    state.user = auth.currentUser;
+    appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
+    localize(appRoot);
+    await loadWorkspace({ createEmployeeProfile: true });
+  } catch (error) {
+    if (isOfflineError(error)) renderOfflineWorkspace(error, { createEmployeeProfile: true });
+    else renderEmployeeProfileSetup(errorMessage(error));
+  } finally {
+    state.authFlow = false;
+    setBusy(false);
+  }
+}
+
+async function loadWorkspace({ createEmployeeProfile = false } = {}) {
   const token = await state.user.getIdTokenResult(true);
   state.admin = token.claims.isAdmin === true;
   state.manager = false;
@@ -979,16 +1428,20 @@ async function loadWorkspace() {
   state.employees = [];
   state.shifts = [];
   state.attendance = [];
+  state.monthAttendance = [];
   state.leaves = [];
   state.corrections = [];
+  state.announcements = [];
   state.incidents = [];
   state.shiftSwaps = [];
   state.emergencyContacts = [];
   state.shiftAssignments = [];
   state.auditLogs = [];
+  state.salarySlips = [];
+  state.advances = [];
   if (state.admin) {
     const today = factoryLocalTime().date;
-    const [users, shifts, settings, auditLogs, contacts, incidents, swaps, assignments] = await Promise.all([
+    const [users, shifts, settings, auditLogs, contacts, incidents, swaps, assignments, salarySlips, advances] = await Promise.all([
       getDocs(query(collection(db, "users"), orderBy("fullName"))),
       getDocs(collection(db, "shifts")),
       getDoc(doc(db, "settings", "factory")),
@@ -996,8 +1449,11 @@ async function loadWorkspace() {
       getDocs(collection(db, "emergencyContacts")),
       getDocs(query(collection(db, "incidents"), orderBy("createdAt", "desc"), limit(100))),
       getDocs(query(collection(db, "shiftSwaps"), orderBy("createdAt", "desc"), limit(100))),
-      getDocs(query(collection(db, "shiftAssignments"), where("date", "==", today)))
+      getDocs(query(collection(db, "shiftAssignments"), where("date", "==", today))),
+      getDocs(query(collection(db, "salarySlips"), orderBy("month", "desc"), limit(300))),
+      getDocs(query(collection(db, "advances"), orderBy("createdAt", "desc"), limit(300))).catch(() => ({ docs: [] }))
     ]);
+    state.advances = advances.docs.map((item) => ({ id: item.id, ...item.data() }));
     const contactsByUid = new Map(contacts.docs.map((item) => [item.id, item.data()]));
     state.emergencyContacts = contacts.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.employees = users.docs.map((item) => ({ id: item.id, ...item.data(), emergencyContact: contactsByUid.get(item.id) || null }));
@@ -1015,27 +1471,41 @@ async function loadWorkspace() {
       }
     }
     state.auditLogs = auditLogs.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.salarySlips = salarySlips.docs.map((item) => ({ id: item.id, ...item.data() }));
     const weekStart = Timestamp.fromDate(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
-    const [attendance, leaves, corrections] = await Promise.all([
+    const currentMonthStart = monthStartDate(today);
+    const [attendance, monthAttendance, leaves, corrections, announcements] = await Promise.all([
       getDocs(query(collection(db, "attendance"), where("checkIn", ">=", weekStart), orderBy("checkIn", "desc"), limit(700))),
+      loadAttendanceForRange(Timestamp.fromDate(currentMonthStart), Timestamp.fromDate(new Date())),
       getDocs(query(collection(db, "leaveRequests"), orderBy("createdAt", "desc"), limit(100))),
-      getDocs(query(collection(db, "corrections"), orderBy("createdAt", "desc"), limit(100)))
+      getDocs(query(collection(db, "corrections"), orderBy("createdAt", "desc"), limit(100))),
+      getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(30)))
     ]);
     state.attendance = attendance.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.monthAttendance = monthAttendance;
     state.leaves = leaves.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.corrections = corrections.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.announcements = announcements.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.incidents = incidents.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.shiftSwaps = swaps.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.shiftAssignments = assignments.docs.map((item) => ({ id: item.id, ...item.data() }));
   } else {
     const profileDoc = await getDoc(doc(db, "users", state.user.uid));
     if (!profileDoc.exists()) {
+      if (!createEmployeeProfile) {
+        throw new Error("This account has no employee profile. If this should be the administrator account, ask the Firebase project owner to grant the isAdmin: true custom claim to this exact account. Employees should create their account from the sign-up screen.");
+      }
       const email = emailKey(state.user.email || "");
+      const phoneNumber = state.user.phoneNumber || "";
+      if (!state.user.displayName?.trim()) {
+        renderEmployeeProfileSetup();
+        return;
+      }
       const availableShifts = await getDocs(collection(db, "shifts"));
       const shiftId = availableShifts.docs[0]?.id || "";
-      const fullName = state.user.displayName?.trim() || email.split("@")[0];
+      const fullName = state.user.displayName?.trim() || email.split("@")[0] || phoneNumber;
       await setDoc(doc(db, "users", state.user.uid), {
-        uid: state.user.uid, email,
+        uid: state.user.uid, email, ...(phoneNumber ? { phoneNumber } : {}),
         employeeId: `EMP-${state.user.uid.slice(0, 8).toUpperCase()}`,
         fullName, department: "General", designation: "Employee",
         shiftId, joiningDate: todayKey(), active: true, role: "employee",
@@ -1048,7 +1518,7 @@ async function loadWorkspace() {
     state.manager = state.profile.role === "manager";
     const employeeQuery = getDocs(query(collection(db, "users"), where("department", "==", state.profile.department), orderBy("fullName")));
     const assignmentId = `${state.user.uid}_${factoryLocalTime().date}`;
-    const [shifts, attendance, leaves, corrections, settings, emergencyContact, assignment, employees, incidents, ownSwaps, targetSwaps] = await Promise.all([
+    const [shifts, attendance, leaves, corrections, settings, emergencyContact, assignment, employees, incidents, ownSwaps, targetSwaps, announcements, salarySlips, advances] = await Promise.all([
       getDocs(collection(db, "shifts")),
       getDocs(query(collection(db, "attendance"), where("uid", "==", state.user.uid), orderBy("checkIn", "desc"), limit(180))),
       getDocs(query(collection(db, "leaveRequests"), where("uid", "==", state.user.uid), orderBy("createdAt", "desc"), limit(50))),
@@ -1059,22 +1529,33 @@ async function loadWorkspace() {
       employeeQuery,
       getDocs(query(collection(db, "incidents"), where("uid", "==", state.user.uid), orderBy("createdAt", "desc"), limit(50))),
       getDocs(query(collection(db, "shiftSwaps"), where("fromUid", "==", state.user.uid), orderBy("createdAt", "desc"), limit(50))),
-      getDocs(query(collection(db, "shiftSwaps"), where("toUid", "==", state.user.uid), orderBy("createdAt", "desc"), limit(50)))
+      getDocs(query(collection(db, "shiftSwaps"), where("toUid", "==", state.user.uid), orderBy("createdAt", "desc"), limit(50))),
+      getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(30))),
+      getDocs(query(collection(db, "salarySlips"), where("uid", "==", state.user.uid), orderBy("month", "desc"), limit(24))),
+      getDocs(query(collection(db, "advances"), where("uid", "==", state.user.uid))).catch(() => ({ docs: [] }))
     ]);
+    state.advances = advances.docs
+      .map((item) => ({ id: item.id, ...item.data() }))
+      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
     state.shifts = shifts.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.effectiveShiftId = assignment.exists() ? assignment.data().shiftId : state.profile.shiftId;
     state.attendance = attendance.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.monthAttendance = state.attendance;
     state.leaves = leaves.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.corrections = corrections.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.emergencyContacts = emergencyContact.exists() ? [{ id: state.user.uid, ...emergencyContact.data() }] : [];
     state.incidents = incidents.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.shiftSwaps = [...new Map([...ownSwaps.docs, ...targetSwaps.docs].map((item) => [item.id, { id: item.id, ...item.data() }])).values()];
+    state.announcements = announcements.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.salarySlips = salarySlips.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.employees = employees.docs.map((item) => ({ id: item.id, ...item.data() }));
     if (state.manager) {
       const weekStart = Timestamp.fromDate(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
       const teamUids = state.employees.map((employee) => employee.id);
-      const [teamAttendance, teamLeaves, teamCorrections, teamIncidents, teamSwaps, teamAssignments] = await Promise.all([
+      const monthStart = Timestamp.fromDate(monthStartDate(factoryLocalTime().date));
+      const [teamAttendance, teamMonthAttendance, teamLeaves, teamCorrections, teamIncidents, teamSwaps, teamAssignments] = await Promise.all([
         loadManagerAttendance(teamUids, weekStart),
+        loadManagerAttendance(teamUids, monthStart, Timestamp.fromDate(new Date())),
         loadManagerRequests("leaveRequests", teamUids),
         loadManagerRequests("corrections", teamUids),
         getDocs(query(collection(db, "incidents"), where("department", "==", state.profile.department), orderBy("createdAt", "desc"), limit(100))),
@@ -1082,6 +1563,7 @@ async function loadWorkspace() {
         getDocs(query(collection(db, "shiftAssignments"), where("department", "==", state.profile.department), where("date", "==", factoryLocalTime().date)))
       ]);
       state.attendance = teamAttendance;
+      state.monthAttendance = teamMonthAttendance;
       state.leaves = teamLeaves;
       state.corrections = teamCorrections;
       state.incidents = teamIncidents.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -1110,6 +1592,7 @@ async function loadWorkspace() {
   }
   subscribeNotifications();
   subscribeLeaveUpdates();
+  subscribeSupportChats();
   startShiftReminderTimer();
   renderWorkspace();
 }
@@ -1144,6 +1627,26 @@ async function loadManagerAttendance(uids, fromTimestamp, toTimestamp = null) {
   }));
   return [...new Map(results.flat().map((record) => [record.id, record])).values()]
     .sort((left, right) => (right.checkIn?.toMillis?.() || 0) - (left.checkIn?.toMillis?.() || 0));
+}
+
+async function loadAttendanceForRange(fromTimestamp, toTimestamp) {
+  const records = [];
+  let lastDocument = null;
+  const pageSize = 500;
+  while (true) {
+    const filters = [
+      collection(db, "attendance"),
+      where("checkIn", ">=", fromTimestamp),
+      where("checkIn", "<=", toTimestamp),
+      orderBy("checkIn", "desc"),
+      ...(lastDocument ? [startAfter(lastDocument)] : []),
+      limit(pageSize)
+    ];
+    const snapshot = await getDocs(query(...filters));
+    records.push(...snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+    if (snapshot.size < pageSize) return records;
+    lastDocument = snapshot.docs[snapshot.docs.length - 1];
+  }
 }
 
 async function loadManagerRequests(collectionName, uids) {
@@ -1210,7 +1713,7 @@ function addLocalNotification(id, title, body) {
 function subscribeLeaveUpdates() {
   const uid = state.user?.uid;
   if (!uid) return;
-  const listenerKey = `${uid}:${state.admin}`;
+  const listenerKey = `${uid}:${state.admin}:${state.manager}:${state.profile?.department || ""}`;
   if (leaveUpdatesListenerKey === listenerKey) return;
   leaveUpdatesUnsubscribe?.();
   leaveUpdatesListenerKey = listenerKey;
@@ -1249,6 +1752,64 @@ function subscribeLeaveUpdates() {
     console.error("Live leave notification listener failed.", error);
     showToast(errorMessage(error), "error");
   });
+}
+
+function stopSupportListeners() {
+  supportChatsUnsubscribe?.();
+  supportMessagesUnsubscribe?.();
+  supportChatsUnsubscribe = null;
+  supportMessagesUnsubscribe = null;
+  supportChatsListenerUid = "";
+  supportMessagesListenerChatId = "";
+}
+
+function subscribeSupportChats() {
+  const uid = state.user?.uid;
+  if (!uid) return;
+  const listenerKey = `${uid}:${state.admin}:${state.manager}:${state.profile?.department || ""}`;
+  if (supportChatsListenerUid === listenerKey) return;
+  supportChatsUnsubscribe?.();
+  supportMessagesUnsubscribe?.();
+  supportMessagesUnsubscribe = null;
+  supportMessagesListenerChatId = "";
+  supportChatsListenerUid = listenerKey;
+  state.supportChats = [];
+  state.supportMessages = [];
+  state.activeSupportChatId = "";
+  const chatQuery = state.admin
+    ? query(collection(db, "supportChats"), orderBy("updatedAt", "desc"), limit(100))
+    : doc(db, "supportChats", uid);
+  supportChatsUnsubscribe = onSnapshot(chatQuery, (snapshot) => {
+    state.supportChats = state.admin
+      ? snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+      : snapshot.exists() ? [{ id: snapshot.id, ...snapshot.data() }] : [];
+    if (state.admin && !state.supportChats.some((item) => item.id === state.activeSupportChatId)) {
+      state.activeSupportChatId = "";
+    }
+    if (state.page === "support") renderWorkspace();
+  }, (error) => {
+    console.error("Live support inbox listener failed.", error);
+    showToast(errorMessage(error), "error");
+  });
+}
+
+function subscribeSupportMessages(chatId) {
+  if (!chatId || supportMessagesListenerChatId === chatId) return;
+  supportMessagesUnsubscribe?.();
+  supportMessagesUnsubscribe = null;
+  supportMessagesListenerChatId = chatId;
+  state.supportMessages = [];
+  supportMessagesUnsubscribe = onSnapshot(
+    query(collection(db, "supportChats", chatId, "messages"), orderBy("createdAt", "asc"), limit(200)),
+    (snapshot) => {
+      state.supportMessages = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      if (state.page === "support") renderWorkspace();
+    },
+    (error) => {
+      console.error("Live support messages listener failed.", error);
+      showToast(errorMessage(error), "error");
+    }
+  );
 }
 
 function factoryLocalTime(date = new Date()) {
@@ -1324,25 +1885,44 @@ function notificationsForDisplay() {
 }
 
 function renderWorkspace() {
+  for (const key of [
+    "employees", "shifts", "attendance", "monthAttendance", "leaves", "corrections",
+    "announcements", "incidents", "shiftSwaps", "emergencyContacts", "shiftAssignments",
+    "notifications", "liveNotifications", "auditLogs", "supportChats", "supportMessages", "advances"
+  ]) {
+    if (!Array.isArray(state[key])) {
+      console.error(`Workspace data "${key}" was not an array; rendering with an empty collection.`);
+      state[key] = [];
+    }
+  }
   const profile = state.admin
-    ? { fullName: "Niranjan Kumar", department: "Operations" }
+    ? {
+      fullName: state.user?.displayName || state.user?.email?.split("@")[0] || "Administrator",
+      department: "Operations"
+    }
     : state.profile || { fullName: state.user.displayName || state.user.email, department: "Operations" };
   const firstName = profile.fullName.split(" ")[0];
   const nav = state.admin
-    ? [["overview", "Overview", icons.grid], ["employees", "Employees", icons.people], ["reports", "Attendance", icons.clock], ["requests", "Requests", icons.calendar], ["incidents", "Incidents", icons.bell], ["notifications", "Notifications", icons.bell], ["settings", "Settings", icons.settings]]
+    ? [["overview", "Overview", icons.grid], ["employees", "Employees", icons.people], ["reports", "Attendance", icons.clock], ["salary", "Salary slips", icons.download], ["requests", "Requests", icons.calendar], ["support", "Support", icons.support], ["announcements", "Announcements", icons.bell], ["incidents", "Incidents", icons.bell], ["notifications", "Notifications", icons.bell], ["settings", "Settings", icons.settings]]
     : state.manager
-      ? [["overview", "Overview", icons.grid], ["team", "My department", icons.people], ["reports", "Attendance", icons.clock], ["requests", "Requests", icons.calendar], ["incidents", "Incidents", icons.bell], ["notifications", "Notifications", icons.bell], ["profile", "My profile", icons.people]]
-    : [["overview", "My overview", icons.grid], ["attendance", "My attendance", icons.clock], ["requests", "Requests", icons.calendar], ["incidents", "Incidents", icons.bell], ["notifications", "Notifications", icons.bell], ["profile", "My profile", icons.people]];
+      ? [["overview", "Overview", icons.grid], ["team", "My department", icons.people], ["reports", "Attendance", icons.clock], ["requests", "Requests", icons.calendar], ["support", "Support", icons.support], ["announcements", "Announcements", icons.bell], ["incidents", "Incidents", icons.bell], ["notifications", "Notifications", icons.bell], ["profile", "My profile", icons.people]]
+      : [["overview", "My overview", icons.grid], ["attendance", "My attendance", icons.clock], ["salary", "Salary slips", icons.download], ["requests", "Requests", icons.calendar], ["support", "Support", icons.support], ["announcements", "Announcements", icons.bell], ["incidents", "Incidents", icons.bell], ["notifications", "Notifications", icons.bell], ["profile", "My profile", icons.people]];
+  if (state.page === "support") {
+    const activeChat = state.admin
+      ? state.supportChats.find((item) => item.id === state.activeSupportChatId) || state.supportChats[0]
+      : state.supportChats[0];
+    state.activeSupportChatId = activeChat?.id || "";
+    subscribeSupportMessages(activeChat?.id || "");
+  }
   appRoot.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar" id="sidebar">
         <a class="brand" href="#" aria-label="Aone Sharma Furniture home"><span class="brand-mark">${icons.building}</span><span>AONE<small>SHARMA FURNITURE</small></span></a>
         <div class="sidebar-label">WORKSPACE</div>
         <nav class="side-nav" aria-label="Main navigation">
-          ${nav.map(([id, label, icon]) => `<button class="nav-item ${state.page === id ? "active" : ""}" data-page="${id}"><span class="nav-icon">${icon}</span>${label}${id === "requests" && state.admin && state.leaves.filter((item) => item.status === "pending").length ? `<span class="nav-count">${state.leaves.filter((item) => item.status === "pending").length}</span>` : ""}${id === "notifications" && unreadNotifications() ? `<span class="nav-count">${unreadNotifications()}</span>` : ""}</button>`).join("")}
+          ${nav.map(([id, label, icon]) => `<button class="nav-item ${state.page === id ? "active" : ""}" data-page="${id}"><span class="nav-icon">${icon}</span>${label}${id === "requests" && state.admin && state.leaves.filter((item) => item.status === "pending").length ? `<span class="nav-count">${state.leaves.filter((item) => item.status === "pending").length}</span>` : ""}${id === "support" && state.admin && state.supportChats.filter((item) => item.status === "open").length ? `<span class="nav-count">${state.supportChats.filter((item) => item.status === "open").length}</span>` : ""}${id === "notifications" && unreadNotifications() ? `<span class="nav-count">${unreadNotifications()}</span>` : ""}</button>`).join("")}
         </nav>
         <div class="sidebar-bottom">
-          <div class="help-card"><span class="help-icon">?</span><b>Need a hand?</b><p>Contact your factory administrator for account or attendance help.</p></div>
           <button id="logout" class="nav-item logout"><span class="nav-icon">${icons.logout}</span>Sign out</button>
           <div class="side-version">AONE SHARMA FURNITURE · SECURE WORKSPACE</div>
         </div>
@@ -1351,7 +1931,7 @@ function renderWorkspace() {
         <header class="topbar">
           <button id="menu-toggle" class="icon-button mobile-menu" aria-label="Open menu">${icons.menu}</button>
           <div class="breadcrumb"><span>Workspace</span><i>/</i><b>${nav.find(([id]) => id === state.page)?.[1] || "Overview"}</b></div>
-          <div class="topbar-right">${languageButton()}<button id="install-app" class="button outline install-shortcut">${isStandaloneApp() ? "App installed" : "Install app"}</button><span class="live-indicator"><i></i> System operational</span><span class="top-divider"></span><div class="user-chip"><div class="avatar">${escapeHtml(firstName.slice(0, 1).toUpperCase())}</div><div><b>${escapeHtml(profile.fullName)}</b><small>${state.admin ? "Administrator" : state.manager ? "Department manager" : escapeHtml(profile.designation || "Employee")}</small></div><span class="chevron">⌄</span></div></div>
+          <div class="topbar-right">${languageButton()}<button id="theme-toggle" class="button outline theme-toggle" type="button">${state.theme === "dark" ? "Light mode" : "Dark mode"}</button><button id="install-app" class="button outline install-shortcut">${isStandaloneApp() ? "App installed" : "Install app"}</button><span class="live-indicator"><i></i> System operational</span><span class="top-divider"></span><div class="user-chip"><div class="avatar">${escapeHtml(firstName.slice(0, 1).toUpperCase())}</div><div><b>${escapeHtml(profile.fullName)}</b><small>${state.admin ? "Administrator" : state.manager ? "Department manager" : escapeHtml(profile.designation || "Employee")}</small></div><span class="chevron">⌄</span></div></div>
         </header>
         <main class="page-content">${pageMarkup()}</main>
         <footer class="page-footer"><span>© ${new Date().getFullYear()} Aone Sharma Furniture</span><span>Built for safer, simpler shift management</span></footer>
@@ -1360,6 +1940,7 @@ function renderWorkspace() {
     </div>`;
   localize(appRoot);
   bindLanguageButton();
+  document.querySelector("#theme-toggle")?.addEventListener("click", toggleTheme);
   updateInstallButton();
   document.querySelectorAll("[data-page]").forEach((button) => button.addEventListener("click", () => {
     state.page = button.dataset.page;
@@ -1370,6 +1951,16 @@ function renderWorkspace() {
   document.querySelector("#menu-toggle").addEventListener("click", () => document.querySelector("#sidebar").classList.toggle("open"));
   document.querySelector("#sidebar-scrim").addEventListener("click", () => document.querySelector("#sidebar").classList.remove("open"));
   bindPageActions();
+  bindShowcaseInteractions(appRoot);
+  startLiveShiftTimer();
+  unmountAuthScene();
+  setAmbientTheme(state.theme === "dark");
+  const heroCanvas = document.querySelector("#hero-3d-canvas");
+  if (heroCanvas) mountHeroShowcase(heroCanvas);
+  else unmountHeroShowcase();
+  refreshTilt3d(appRoot);
+  const supportMessages = document.querySelector(".support-messages");
+  if (supportMessages) supportMessages.scrollTop = supportMessages.scrollHeight;
 }
 
 function updateInstallButton() {
@@ -1385,7 +1976,10 @@ function pageMarkup() {
     switch (state.page) {
       case "employees": return employeesPage();
       case "reports": return reportsPage();
+      case "salary": return salarySlipsPage();
       case "requests": return requestsPage();
+      case "support": return supportPage();
+      case "announcements": return announcementsPage();
       case "incidents": return incidentsPage();
       case "notifications": return notificationsPage();
       case "settings": return settingsPage();
@@ -1399,6 +1993,8 @@ function pageMarkup() {
       case "team": return employeesPage();
       case "reports": return reportsPage();
       case "requests": return requestsPage();
+      case "support": return supportPage();
+      case "announcements": return announcementsPage();
       case "incidents": return incidentsPage();
       case "notifications": return notificationsPage();
       case "profile": return profilePage();
@@ -1409,7 +2005,10 @@ function pageMarkup() {
 
   switch (state.page) {
     case "attendance": return attendancePage();
+    case "salary": return salarySlipsPage();
     case "requests": return requestsPage();
+    case "support": return supportPage();
+    case "announcements": return announcementsPage();
     case "notifications": return notificationsPage();
     case "profile": return profilePage();
     case "overview":
@@ -1421,55 +2020,194 @@ function headerBlock(eyebrow, title, subtitle, extra = "") {
   return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${subtitle}</p></div>${extra}</div>`;
 }
 
+function monthDayKeys(month) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  return Array.from({ length: days }, (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`);
+}
+
+function monthlyAttendanceSummary(records, leaves, month, employee) {
+  const today = todayKey();
+  const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
+  const holidays = getHolidayMap(state.settings);
+  let leaveDays = 0;
+  for (const leave of leaves) {
+    if (leave.status !== "approved" || (employee && leave.uid !== employee.id)) continue;
+    for (const date of monthDayKeys(month)) {
+      if (date > today || date < leave.startDate || date > leave.endDate) continue;
+      const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
+      if (workingDays.includes(weekday) && !holidays.has(date)) leaveDays += 1;
+    }
+  }
+  const monthRecords = records.filter((record) => attendanceDate(record).startsWith(month));
+  const late = monthRecords.filter((record) => isLate(record, employee)).length;
+  return {
+    records: monthRecords,
+    present: Math.max(0, monthRecords.length - late),
+    late,
+    leaveDays,
+    overtime: monthRecords.reduce((total, record) => total + (record.checkOut ? overtimeMinutes(record, employee) : 0), 0)
+  };
+}
+
+function attendanceCalendar(month, records, employee, leaves) {
+  const days = monthDayKeys(month);
+  const firstWeekday = new Date(`${days[0]}T12:00:00+05:30`).getUTCDay();
+  const today = todayKey();
+  const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
+  const holidays = getHolidayMap(state.settings);
+  const cells = Array.from({ length: firstWeekday }, () => `<span class="calendar-day calendar-empty" aria-hidden="true"></span>`);
+  for (const date of days) {
+    const day = Number(date.slice(-2));
+    const record = records.find((item) => attendanceDate(item) === date);
+    const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
+    const holidayName = holidays.get(date);
+    const leave = leaves.some((item) => item.status === "approved" && item.startDate <= date && item.endDate >= date);
+    let status = "calendar-off";
+    let label = "Non-working day";
+    if (record) {
+      status = isLate(record, employee) ? "calendar-late" : "calendar-present";
+      label = isLate(record, employee) ? "Late" : "Present";
+    } else if (holidayName) {
+      status = "calendar-holiday";
+      label = `Holiday: ${holidayName}`;
+    } else if (leave && workingDays.includes(weekday)) {
+      status = "calendar-leave";
+      label = "Leave";
+    } else if (date > today) {
+      status = "calendar-future";
+      label = "Upcoming";
+    } else if (date < today && workingDays.includes(weekday)) {
+      status = "calendar-absent";
+      label = "Absent";
+    } else if (date === today) {
+      status = "calendar-today";
+      label = "Today";
+    }
+    const companyCount = employee ? "" : records.filter((item) => attendanceDate(item) === date).length;
+    const tooltip = employee ? `${date}: ${label}` : holidayName ? `${date}: Holiday (${holidayName})` : `${date}: ${companyCount} check-ins`;
+    cells.push(`<span class="calendar-day ${status}" title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}"><b>${day}</b>${employee ? "" : `<small>${holidayName ? "★" : (companyCount || "—")}</small>`}</span>`);
+  }
+  return `<div class="attendance-calendar"><div class="calendar-weekdays">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => `<span>${day}</span>`).join("")}</div><div class="calendar-grid">${cells.join("")}</div><div class="calendar-legend"><span class="legend-present">Present</span><span class="legend-late">Late</span><span class="legend-leave">Leave</span><span class="legend-absent">Absent</span><span class="legend-holiday">Holiday</span></div></div>`;
+}
+
 function adminOverview() {
   const factoryTime = factoryLocalTime();
   const day = factoryTime.date;
+  const month = day.slice(0, 7);
+  const monthlySummary = monthlyAttendanceSummary(state.monthAttendance, state.leaves, month, null);
   const assignmentByUid = new Map(state.shiftAssignments.map((assignment) => [assignment.uid, assignment.shiftId]));
-  const working = state.employees.filter((employee) => employee.active && state.settings.workingDays.includes(factoryTime.weekday));
   const presentRecords = state.attendance.filter((record) => attendanceDate(record) === day && record.checkIn);
   const present = presentRecords.length;
   const late = presentRecords.filter((record) => isLate(record, state.employees.find((employee) => employee.id === record.uid))).length;
-  const currentMinute = factoryTime.minute;
-  const eligibleAbsent = working.filter((employee) => {
-    const shift = selectedShift(assignmentByUid.get(employee.id) || employee.shiftId);
-    const onApprovedLeave = state.leaves.some((leave) => leave.uid === employee.id && leave.status === "approved" && leave.startDate <= day && leave.endDate >= day);
-    return shift && currentMinute >= minutesOfDay(shift.startTime) + Number(shift.absentAfterMinutes || 120) &&
-      !onApprovedLeave && !presentRecords.some((record) => record.uid === employee.id);
-  });
-  const anyDeadlinePassed = working.some((employee) => {
-    const shift = selectedShift(assignmentByUid.get(employee.id) || employee.shiftId);
-    return shift && currentMinute >= minutesOfDay(shift.startTime) + Number(shift.absentAfterMinutes || 120);
-  });
-  const absent = anyDeadlinePassed ? eligibleAbsent.length : null;
-  const onLeave = state.leaves.filter((leave) => leave.status === "approved" && leave.startDate <= day && leave.endDate >= day).length;
-  const overtimeToday = presentRecords.reduce((total, record) => {
+  const activeEmployees = state.employees.filter((employee) => employee.active);
+  const checkInMinutes = presentRecords.map((record) => factoryLocalTime(record.checkIn.toDate()).minute);
+  const averageCheckInMinutes = checkInMinutes.length
+    ? Math.round(checkInMinutes.reduce((sum, minute) => sum + minute, 0) / checkInMinutes.length)
+    : null;
+  const averageCheckIn = averageCheckInMinutes === null
+    ? "—"
+    : `${String(Math.floor(averageCheckInMinutes / 60)).padStart(2, "0")}:${String(averageCheckInMinutes % 60).padStart(2, "0")}`;
+  const earlyCheckIns = presentRecords.filter((record) => {
     const employee = state.employees.find((item) => item.id === record.uid);
-    return total + overtimeMinutes(record, employee);
-  }, 0);
+    const shift = selectedShift(assignmentByUid.get(record.uid) || employee?.shiftId);
+    return shift && factoryLocalTime(record.checkIn.toDate()).minute < minutesOfDay(shift.startTime);
+  }).length;
+  const earlyPercentage = presentRecords.length ? Math.round(earlyCheckIns / presentRecords.length * 100) : 0;
+  const completedRecords = state.attendance.filter((record) => record.checkIn?.toDate && record.checkOut?.toDate);
+  const averageHours = completedRecords.length
+    ? (completedRecords.reduce((sum, record) => sum + (record.checkOut.toDate() - record.checkIn.toDate()) / 3_600_000, 0) / completedRecords.length).toFixed(1)
+    : "—";
+  const departmentCounts = new Map();
+  for (const employee of activeEmployees) {
+    const department = employee.department || "Unassigned";
+    const row = departmentCounts.get(department) || { headcount: 0, present: 0 };
+    row.headcount += 1;
+    if (presentRecords.some((record) => record.uid === employee.id)) row.present += 1;
+    departmentCounts.set(department, row);
+  }
+  const departments = [...departmentCounts.entries()].sort(([left], [right]) => left.localeCompare(right));
+  const hourCounts = Array.from({ length: 10 }, (_, index) => ({
+    hour: index + 8,
+    count: state.attendance.filter((record) => {
+      if (!record.checkIn?.toDate) return false;
+      const recordTime = factoryLocalTime(record.checkIn.toDate());
+      return attendanceDate(record) === day
+        && recordTime.minute >= (index + 8) * 60 && recordTime.minute < (index + 9) * 60;
+    }).length
+  }));
+  const maxHourCount = Math.max(1, ...hourCounts.map(({ count }) => count));
+  const activityEvents = state.attendance.flatMap((record) => {
+    const employee = state.employees.find((item) => item.id === record.uid);
+    if (!employee) return [];
+    const events = [];
+    if (record.checkIn?.toDate) events.push({ employee, action: "Checked in", at: record.checkIn.toDate(), status: attendanceStatus(record, employee) });
+    if (record.checkOut?.toDate) events.push({ employee, action: "Checked out", at: record.checkOut.toDate(), status: "" });
+    return events;
+  }).sort((left, right) => right.at - left.at).slice(0, 6);
+  const nowLabel = new Intl.DateTimeFormat("en-IN", {
+    day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata"
+  }).format(new Date()).replace(/\b(am|pm)\b/gi, (period) => period.toUpperCase());
   const cards = [
-    ["Active employees", working.length, icons.people, "blue", "On today's roster"],
-    ["Present today", present, icons.check, "green", `${working.length ? Math.round(present / working.length * 100) : 0}% of roster`],
-    ["Absent today", absent === null ? "—" : absent, icons.alert, "orange", absent === null ? "Absence deadline not reached" : "After shift attendance deadline"],
-    ["Late arrivals", late, icons.clock, "purple", "Beyond shift grace period"],
-    ["On leave", onLeave, icons.calendar, "blue", "Approved for today"],
-    ["Overtime today", formatOvertime(overtimeToday), icons.clock, "purple", "After scheduled shift end"]
+    ["Employees", activeEmployees.length, icons.people],
+    ["Present Today", present, icons.check],
+    ["Avg Check-in", averageCheckIn, icons.clock],
+    ["Late Today", late, icons.alert]
   ];
-  const quickActions = state.admin
-    ? `<button data-goto="employees"><span class="quick-icon blue">${icons.plus}</span><span><b>Add employee</b><small>Invite a team member</small></span><i>${icons.arrow}</i></button><button data-goto="requests"><span class="quick-icon orange">${icons.calendar}</span><span><b>Review requests</b><small>${state.leaves.filter((item) => item.status === "pending").length} pending leave requests</small></span><i>${icons.arrow}</i></button><button data-goto="settings"><span class="quick-icon green">${icons.settings}</span><span><b>Factory settings</b><small>Shifts and working days</small></span><i>${icons.arrow}</i></button>`
-    : `<button data-goto="team"><span class="quick-icon blue">${icons.people}</span><span><b>My department</b><small>View active team members</small></span><i>${icons.arrow}</i></button><button data-goto="requests"><span class="quick-icon orange">${icons.calendar}</span><span><b>Review requests</b><small>${state.leaves.filter((item) => item.status === "pending").length} pending leave requests</small></span><i>${icons.arrow}</i></button><button data-goto="incidents"><span class="quick-icon green">${icons.alert}</span><span><b>Incident log</b><small>Review team incident reports</small></span><i>${icons.arrow}</i></button>`;
-  return `${headerBlock(state.admin ? "FACTORY OVERVIEW" : "DEPARTMENT OVERVIEW", `Good morning, ${escapeHtml(state.admin ? "Niranjan" : state.profile?.fullName?.split(" ")[0] || "Manager")}.`, `${dateLabel(day)} · Daily workforce snapshot`, `<button class="button outline" data-goto="reports">${icons.chart} View reports</button>`)}
-    <div class="stat-grid">${cards.map(([label, value, icon, color, hint]) => `<article class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon ${color}">${icon}</span></div><strong>${value}</strong><small>${hint}</small></article>`).join("")}</div>
-    <div class="overview-grid">
-      <section class="panel attendance-panel"><div class="panel-heading"><div><h2>Today's attendance</h2><p>Check-in status across the factory</p></div><span class="date-pill">${dateLabel(day)}</span></div>
-        ${presentRecords.length ? `<div class="table-wrap"><table><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>CHECK IN</th><th>STATUS</th></tr></thead><tbody>${presentRecords.slice(0, 7).map((record) => {
-          const employee = state.employees.find((item) => item.id === record.uid);
-          return `<tr><td>${employeeCell(employee)}</td><td>${escapeHtml(employee?.department || "—")}</td><td>${timeLabel(record.checkIn)}</td><td>${badge(attendanceStatus(record, employee))}</td></tr>`;
-        }).join("")}</tbody></table></div>` : emptyState("No check-ins yet", "Employee check-ins will appear here as they arrive.", icons.clock)}
-        <button class="link-button" data-goto="reports">View attendance report <span>→</span></button>
-      </section>
-      <section class="panel activity-panel"><div class="panel-heading"><div><h2>Shift pulse</h2><p>Attendance activity over the last 7 days</p></div><span class="subtle-icon">▥</span></div>${weeklyBars()}<div class="chart-legend"><span><i></i> Checked in</span><span>Daily check-in count</span></div><div class="shift-summary"><span>Active shifts</span><b>${state.shifts.length}</b></div></section>
+  const departmentTable = departments.length
+    ? `<div class="table-wrap"><table><thead><tr><th>Department</th><th>Headcount</th><th>Present</th></tr></thead><tbody>${departments.map(([name, counts]) => `<tr><td>${escapeHtml(name)}</td><td>${counts.headcount}</td><td><span class="roster-present">${counts.present}</span></td></tr>`).join("")}</tbody></table></div>`
+    : emptyState("No departments yet", "Active departments will appear here.", icons.people);
+  const recentActivity = activityEvents.length
+    ? `<div class="recent-activity-list">${activityEvents.map(({ employee, action, at, status }) => `<article class="recent-activity-item"><span class="activity-avatar">${escapeHtml(employee.fullName?.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "—")}</span><div class="activity-copy"><p><b>${escapeHtml(employee.fullName || "Employee")}</b> ${action.toLowerCase()}</p><small>${escapeHtml(employee.department || "Unassigned")} · ${timeLabel(Timestamp.fromDate(at))}</small></div><span class="activity-status">${status ? escapeHtml(status) : "On shift"}</span></article>`).join("")}</div>`
+    : emptyState("No recent activity", "Check-ins and check-outs will appear here.", icons.clock);
+  const monthCards = [
+    ["Present", monthlySummary.present, icons.check],
+    ["Late", monthlySummary.late, icons.alert],
+    ["Leave", monthlySummary.leaveDays, icons.calendar],
+    ["Overtime", formatOvertime(monthlySummary.overtime), icons.clock]
+  ];
+  const adminDisplayName = state.user?.displayName || state.user?.email?.split("@")[0] || "Admin";
+  const greetingName = state.admin
+    ? adminDisplayName.split(/\s+/)[0]
+    : state.profile?.fullName?.split(/\s+/)[0] || "Manager";
+  const firstShift = state.shifts[0];
+  const greetingSubtitle = state.admin
+    ? (firstShift ? `${escapeHtml(firstShift.name)} starts at ${escapeHtml(shiftTimeLabel(firstShift.startTime))}` : "Daily factory workforce overview")
+    : `${escapeHtml(state.profile?.department || "Department")} shift overview`;
+  const holidays = getHolidayMap(state.settings);
+  const todayHoliday = holidays.get(day);
+  const todayWeekday = new Date(`${day}T12:00:00+05:30`).getUTCDay();
+  const isTodayWorkday = (state.settings?.workingDays || [1, 2, 3, 4, 5, 6]).includes(todayWeekday) && !todayHoliday;
+  const nowObj = new Date();
+  const absentTodayList = isTodayWorkday
+    ? activeEmployees.filter((emp) => {
+      if (emp.joiningDate > day) return false;
+      if (presentRecords.some((rec) => rec.uid === emp.id)) return false;
+      if (state.leaves.some((lv) => lv.uid === emp.id && lv.status === "approved" && lv.startDate <= day && lv.endDate >= day)) return false;
+      const shift = selectedShift(assignmentByUid.get(emp.id) || emp.shiftId);
+      if (!shift) return false;
+      const deadline = factoryTimestamp(day, shift.startTime).toDate();
+      deadline.setMinutes(deadline.getMinutes() + Number(shift.absentAfterMinutes || 120));
+      return deadline <= nowObj;
+    })
+    : [];
+  const absentWaText = `Aone Sharma Furniture — Absent Report (${day})\nTotal absent: ${absentTodayList.length}\n${absentTodayList.map((e, i) => `${i + 1}. ${e.fullName} (${e.employeeId} - ${e.department})`).join("\n")}`;
+  const absentWaHref = whatsAppUrl(state.settings?.company?.whatsapp || "", absentWaText);
+  const anniversaries = getWorkAnniversaries(state.employees, day);
+  const anniversaryBanner = anniversaries.length
+    ? `<section class="panel anniversary-banner"><div class="panel-heading"><div><h2>Work anniversaries</h2><p>Celebrating our team milestones today</p></div></div><div class="anniversary-chips">${anniversaries.map((emp) => `<span class="anniversary-chip"><b>${escapeHtml(emp.fullName)}</b> · ${emp.years} yr${emp.years > 1 ? "s" : ""}</span>`).join("")}</div></section>`
+    : "";
+  const absentPanel = `<section class="panel absent-today-panel"><div class="panel-heading"><div><h2>Today's absences${todayHoliday ? ` · Holiday: ${escapeHtml(todayHoliday)}` : ""}</h2><p>${todayHoliday ? "Factory holiday — no absences counted." : `${absentTodayList.length} employee(s) past shift deadline without check-in`}</p></div>${absentTodayList.length ? `<a class="button small outline" href="${escapeHtml(absentWaHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : ""}</div>${absentTodayList.length ? `<div class="absent-chips">${absentTodayList.map((emp) => `<span class="absent-chip"><b>${escapeHtml(emp.fullName)}</b><small>${escapeHtml(emp.department)} · ${escapeHtml(emp.employeeId)}</small></span>`).join("")}</div>` : emptyState(todayHoliday ? "Enjoy the holiday!" : "Everyone accounted for", todayHoliday ? todayHoliday : "No employees are past their absence deadline without check-in.", icons.check)}</section>`;
+  return `<header class="factory-dashboard-heading"><div class="factory-heading-copy"><p class="factory-greeting">Good morning, ${escapeHtml(greetingName)}</p><p class="factory-greeting-subtitle">${greetingSubtitle}</p><h1>${state.admin ? "Factory Overview" : "Department Overview"}</h1></div><div class="factory-heading-actions"><span class="date-pill">${escapeHtml(nowLabel)}</span><button class="button outline refresh-dashboard" id="refresh-dashboard">${icons.refresh}<span>Refresh</span></button><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div></div></header>
+    <div class="stat-grid factory-stat-grid">${cards.map(([label, value, icon]) => `<article class="stat-card factory-stat-card"><span class="stat-icon blue">${icon}</span><span class="factory-stat-label">${label}</span><strong>${value}</strong></article>`).join("")}</div>
+    ${anniversaryBanner}
+    ${absentPanel}
+    <section class="panel monthly-overview-panel"><div class="panel-heading"><div><h2>This month's attendance</h2><p>Team totals · ${escapeHtml(month)}</p></div><button class="link-button" data-goto="reports">Open reports →</button></div><div class="stat-grid monthly-summary-grid">${monthCards.map(([label, value, icon]) => `<article class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon blue">${icon}</span></div><strong>${value}</strong></article>`).join("")}</div>${attendanceCalendar(month, monthlySummary.records, null, state.leaves)}</section>
+    <div class="overview-grid factory-overview-grid">
+      <section class="panel factory-roster-panel"><div class="panel-heading"><div><h2>Department Roster</h2><p>Headcount and attendance by department</p></div></div>${departmentTable}</section>
+      <section class="panel factory-pulse-panel"><div class="panel-heading"><div><h2>Shift pulse</h2><p>Check-in activity · today</p></div></div><div class="factory-pulse-chart">${hourCounts.map(({ hour, count }) => `<div class="factory-pulse-column"><div class="factory-pulse-track"><span class="${count ? "is-active" : ""}" style="height:${Math.max(count ? 8 : 3, count / maxHourCount * 100)}%"></span></div><small>${hour === 12 ? "12 PM" : hour > 12 ? `${hour - 12} PM` : `${hour} AM`}</small></div>`).join("")}</div><div class="factory-pulse-summary"><span><small>Avg</small><b>${averageHours === "—" ? averageHours : `${averageHours}h`}</b></span><span><small>Early %</small><b>${earlyPercentage}%</b></span></div></section>
     </div>
-    <section class="panel quick-panel"><div class="panel-heading"><div><h2>Quick actions</h2><p>Keep your team moving</p></div></div><div class="quick-actions">${quickActions}</div></section>`;
+    <section class="panel factory-recent-panel"><div class="panel-heading"><div><h2>Recent activity</h2><p>Latest employee check-ins and check-outs</p></div></div>${recentActivity}</section>${announcementPreview()}${factoryShowcaseSection(true)}`;
 }
 
 function employeeCell(employee) {
@@ -1498,29 +2236,35 @@ function employeeOverview() {
   const today = todayKey();
   const todayRecord = state.attendance.find((record) => attendanceDate(record) === today);
   const shift = employeeShift(state.profile);
-  const thisMonth = state.attendance.filter((record) => attendanceDate(record).startsWith(today.slice(0, 7)));
-  const lateCount = state.attendance.filter((record) => isLate(record, state.profile)).length;
-  const approvedLeave = state.leaves.filter((item) => item.status === "approved").length;
+  const monthlySummary = monthlyAttendanceSummary(state.monthAttendance, state.leaves, today.slice(0, 7), state.profile);
   return `${headerBlock("EMPLOYEE WORKSPACE", `Good morning, ${escapeHtml(state.profile.fullName.split(" ")[0])}.`, `${dateLabel(today)} · ${escapeHtml(state.profile.department)} department`)}
-    <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift?.name || "Shift not assigned")}</h2><p>${shift ? `${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))} · ${Number(shift.graceMinutes || 0)} min grace period` : "Contact your administrator to configure your shift."}</p></div><div class="shift-clock">◷</div></div>
-    <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Attendance this month</span><span class="stat-icon blue">▦</span></div><strong>${thisMonth.length}</strong><small>Recorded work days</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">◷</span></div><strong>${lateCount}</strong><small>Based on your shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Approved leave</span><span class="stat-icon green">✓</span></div><strong>${approvedLeave}</strong><small>Approved requests</small></article></div>
+    <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift?.name || "Shift not assigned")}</h2><p>${shift ? `<span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))}</span> · ${Number(shift.graceMinutes || 0)} min grace period` : "Contact your administrator to configure your shift."}</p></div><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div><div class="shift-clock">◷</div></div>
+    <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Present</span><span class="stat-icon blue">▦</span></div><strong>${monthlySummary.present}</strong><small>Days this month</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">◷</span></div><strong>${monthlySummary.late}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Approved leave</span><span class="stat-icon green">✓</span></div><strong>${monthlySummary.leaveDays}</strong><small>Workdays this month</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon blue">◷</span></div><strong>${formatOvertime(monthlySummary.overtime)}</strong><small>Recorded this month</small></article></div>
+    <section class="panel monthly-overview-panel"><div class="panel-heading"><div><h2>This month's calendar</h2><p>Daily attendance status · ${escapeHtml(today.slice(0, 7))}</p></div><button class="link-button" data-goto="attendance">Full attendance →</button></div>${attendanceCalendar(today.slice(0, 7), monthlySummary.records, state.profile, state.leaves)}</section>
+    ${announcementPreview()}
     <section class="panel checkin-panel"><div class="panel-heading"><div><h2>Today's attendance</h2><p>Record your arrival and departure for today's shift.</p></div>${todayRecord ? badge(attendanceStatus(todayRecord, state.profile)) : badge("Not checked in")}</div>
       <p class="attendance-guidance">${state.language === "hi"
         ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। ओवरटाइम तभी शुरू होगा जब शिफ़्ट समाप्त हो और तय शिफ़्ट के पूरे घंटे काम हो जाएँ; देर से आने का समय पहले पूरा करना होगा।`
         : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Overtime starts after the shift ends and the full scheduled shift duration is worked; late arrival time is made up first.`}</p>
-      <div class="time-cards"><div><span>CHECK IN</span><b>${todayRecord ? timeLabel(todayRecord.checkIn) : "--:--"}</b></div><div><span>CHECK OUT</span><b>${todayRecord?.checkOut ? timeLabel(todayRecord.checkOut) : "--:--"}</b></div><div><span>SHIFT</span><b>${escapeHtml(shiftTimeLabel(shift?.startTime))}${shift ? ` – ${escapeHtml(shiftTimeLabel(shift.endTime))}` : ""}</b></div><div><span>OVERTIME</span><b>${todayRecord?.checkOut ? formatOvertime(overtimeMinutes(todayRecord, state.profile)) : "—"}</b></div></div>
-      <div class="checkin-actions">${!todayRecord ? `<button id="checkin" class="button primary" ${state.checkInPending ? 'disabled aria-busy="true"' : ''}>${icons.check} ${state.checkInPending ? "Please wait…" : "Check in now"}</button>` : !todayRecord.checkOut ? `<button id="checkout" class="button primary" ${state.checkOutPending ? 'disabled aria-busy="true"' : ''}>${icons.logout} ${state.checkOutPending ? "Please wait…" : "Check out"}</button>` : `<span class="success-note">✓ Your attendance for today is complete.</span>`}<span class="attendance-note">Check in here with the button; no station QR scan is needed.</span></div>
+      <div class="time-cards"><div><span>CHECK IN</span><b>${todayRecord ? timeLabel(todayRecord.checkIn) : "--:--"}</b></div><div><span>CHECK OUT</span><b>${todayRecord?.checkOut ? timeLabel(todayRecord.checkOut) : "--:--"}</b></div><div><span>SHIFT</span><b><span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift?.startTime))}${shift ? ` – ${escapeHtml(shiftTimeLabel(shift.endTime))}` : ""}</span></b></div><div><span>OVERTIME</span><b>${todayRecord?.checkOut ? formatOvertime(overtimeMinutes(todayRecord, state.profile)) : "—"}</b></div></div>
+      ${todayRecord && !todayRecord.checkOut ? `<div id="live-shift-timer" class="live-shift-timer" data-checkin-ms="${todayRecord.checkIn.toDate().getTime()}" data-shift-start="${escapeHtml(shift?.startTime || "08:00")}" data-shift-end="${escapeHtml(shift?.endTime || "16:00")}"><div class="live-timer-row"><div><small>ELAPSED TIME</small><b id="timer-elapsed">00:00:00</b></div><div><small id="timer-rem-label">REMAINING</small><b id="timer-remaining">--:--:--</b></div></div><div class="live-timer-track"><span id="timer-progress"></span></div></div>` : ""}
+      <div class="checkin-actions">${!todayRecord ? `<button id="checkin" class="button primary" ${state.checkInPending ? 'disabled aria-busy="true"' : ''}>${icons.check} ${state.checkInPending ? "Please wait…" : "Check in now"}</button>` : !todayRecord.checkOut ? `<button id="checkout" class="button primary" ${state.checkOutPending ? 'disabled aria-busy="true"' : ''}>${icons.logout} ${state.checkOutPending ? "Please wait…" : "Check out"}</button>` : `<span class="success-note">✓ Your attendance for today is complete.</span>`}<button type="button" id="voice-toggle" class="button outline small voice-toggle" aria-pressed="${state.voiceEnabled}">${state.voiceEnabled ? "Voice alerts ON" : "Voice alerts OFF"}</button><span class="attendance-note">Location is optional. If allowed, your check-in location is saved for attendance review.</span></div>
     </section>
     <section class="panel"><div class="panel-heading"><div><h2>Recent attendance</h2><p>Your latest recorded workdays</p></div><button class="link-button" data-goto="attendance">Full history →</button></div>${attendanceTable(state.attendance.slice(0, 6), state.profile)}</section>
-    <div class="quick-actions employee-quick"><button data-goto="requests"><span class="quick-icon orange">＋</span><span><b>Request time off</b><small>Submit a leave request</small></span><i>→</i></button><button data-goto="requests"><span class="quick-icon blue">✎</span><span><b>Correct attendance</b><small>Request a record correction</small></span><i>→</i></button></div>`;
+    <div class="quick-actions employee-quick"><button data-goto="requests"><span class="quick-icon orange">＋</span><span><b>Request time off</b><small>Submit a leave request</small></span><i>→</i></button><button data-goto="requests"><span class="quick-icon blue">✎</span><span><b>Correct attendance</b><small>Request a record correction</small></span><i>→</i></button></div>
+    ${factoryShowcaseSection(true)}`;
 }
 
 function attendanceTable(records, employee = null) {
   if (!records.length) return emptyState("No attendance records", "Attendance records will show here after a check-in.", icons.clock);
-  return `<div class="table-wrap"><table><thead><tr><th>WORK DATE</th>${state.admin ? "<th>EMPLOYEE</th>" : ""}<th>CHECK IN</th><th>CHECK OUT</th><th>OVERTIME</th><th>STATUS</th></tr></thead><tbody>${records.map((record) => {
+  return `<div class="table-wrap"><table><thead><tr><th>WORK DATE</th>${canReviewTeam() ? "<th>EMPLOYEE</th>" : ""}<th>CHECK IN</th><th>CHECK OUT</th><th>OVERTIME</th><th>LOCATION</th><th>STATUS</th></tr></thead><tbody>${records.map((record) => {
     const person = employee || state.employees.find((item) => item.id === record.uid);
     const status = attendanceStatus(record, person);
-    return `<tr><td>${dateLabel(reportDate(record))}${record.corrected ? ` <small class="correction-mark">Corrected</small>` : ""}</td>${canReviewTeam() ? `<td>${employeeCell(person)}</td>` : ""}<td>${timeLabel(record.checkIn)}</td><td>${timeLabel(record.checkOut)}</td><td>${record.checkOut ? formatOvertime(overtimeMinutes(record, person)) : "—"}</td><td>${badge(status)}</td></tr>`;
+    const geo = evaluateGeofence(record.location, state.settings?.geofence);
+    const location = record.location && Number.isFinite(record.location.latitude) && Number.isFinite(record.location.longitude)
+      ? `<a href="https://maps.google.com/?q=${record.location.latitude},${record.location.longitude}" target="_blank" rel="noopener noreferrer">View map</a>${geo ? ` <span class="badge ${geo.inside ? "present" : "late"}">${escapeHtml(geo.label)}</span>` : ""}`
+      : "—";
+    return `<tr><td>${dateLabel(reportDate(record))}${record.corrected ? ` <small class="correction-mark">Corrected</small>` : ""}</td>${canReviewTeam() ? `<td>${employeeCell(person)}</td>` : ""}<td>${timeLabel(record.checkIn)}</td><td>${timeLabel(record.checkOut)}</td><td>${record.checkOut ? formatOvertime(overtimeMinutes(record, person)) : "—"}</td><td>${location}</td><td>${badge(status)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
@@ -1528,7 +2272,7 @@ function employeesPage() {
   if (!state.admin && !state.manager) return "";
   const active = directoryEmployees().filter((employee) => employee.active);
   return `${headerBlock(state.admin ? "PEOPLE DIRECTORY" : "DEPARTMENT TEAM", state.manager ? state.profile.department : "Employees", state.admin ? "Manage employee records, roles and emergency contact access." : "View active team members in your assigned department.", "")}
-    <section class="panel directory-panel"><div class="directory-toolbar"><div class="search-field"><span>⌕</span><input id="employee-search" placeholder="Search name, ID, department…" aria-label="Search employees"></div><select id="employee-status" class="select-control" aria-label="Employee status"><option value="active">Active employees (${active.length})</option><option value="inactive">Inactive employees</option><option value="all">All employees</option></select></div>
+    <section class="panel directory-panel"><div class="directory-toolbar"><div class="search-field"><span>⌕</span><input id="employee-search" placeholder="Search name, ID, department…" aria-label="Search employees"></div><select id="employee-status" class="select-control" aria-label="Employee status"><option value="active">Active employees (${active.length})</option><option value="inactive">Inactive employees</option><option value="all">All employees</option></select><select id="employee-department" class="select-control" aria-label="Department"><option value="">All departments</option>${[...new Set(state.employees.map((item) => item.department).filter(Boolean))].sort().map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}</select><select id="employee-shift" class="select-control" aria-label="Shift"><option value="">All shifts</option>${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></div>
       <div id="employees-table">${employeeDirectory(directoryEmployees())}</div>
     </section>
     ${state.admin ? `<section class="panel"><div class="panel-heading"><div><h2>Emergency contacts</h2><p>Restricted to administrators; employees manage their own contact details.</p></div></div>${emergencyContactsTable()}</section>
@@ -1539,7 +2283,23 @@ function employeesPage() {
 
 function employeeDirectory(employees) {
   if (!employees.length) return emptyState("No employees found", "New employees can create an account from the sign-in page.", icons.people);
-  return `<div class="table-wrap"><table><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>DESIGNATION</th><th>ROLE</th><th>SHIFT</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead><tbody>${employees.map((employee) => `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td>${escapeHtml(selectedShift(employee.shiftId)?.name || "—")}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}</td><td>${state.admin ? `<button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="employee-directory-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>DESIGNATION</th><th>ROLE</th><th>SHIFT</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead><tbody>${employees.map((employee) => `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${escapeHtml(selectedShift(employee.shiftId)?.name || "—")}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+function announcementPreview() {
+  const recent = state.announcements.slice(0, 3);
+  if (!recent.length) return "";
+  return `<section class="panel announcement-preview"><div class="panel-heading"><div><h2>Factory announcements</h2><p>Updates from your team</p></div><button class="link-button" data-goto="announcements">View all →</button></div>${recent.map((item) => `<article class="announcement-item"><b>${escapeHtml(item.title)}</b><p>${escapeHtml(item.body)}</p><small>${item.createdAt?.toDate ? escapeHtml(item.createdAt.toDate().toLocaleString()) : "Recently posted"}</small></article>`).join("")}</section>`;
+}
+
+function announcementsPage() {
+  const items = state.announcements.length
+    ? `<div class="announcement-list">${state.announcements.map((item) => `<article class="announcement-item"><div class="announcement-heading"><div><h2>${escapeHtml(item.title)}</h2><small>${item.createdAt?.toDate ? escapeHtml(item.createdAt.toDate().toLocaleString()) : "Recently posted"}</small></div>${state.admin ? `<button class="row-action" data-delete-announcement="${escapeHtml(item.id)}">Delete</button>` : ""}</div><p>${escapeHtml(item.body)}</p></article>`).join("")}</div>`
+    : emptyState("No announcements yet", "Factory updates will appear here.", icons.bell);
+  const createForm = state.admin
+    ? `<section class="panel request-form-panel"><h2>Post an announcement</h2><p>Share a schedule, holiday, or factory update with employees.</p><form id="announcement-form" class="stack-form compact"><label>Title<input name="title" maxlength="120" required></label><label>Announcement<textarea name="body" maxlength="1000" rows="4" required></textarea></label><button class="button primary" type="submit">Publish announcement</button></form></section>`
+    : "";
+  return `${headerBlock("FACTORY UPDATES", "Announcements", "Important updates from your factory administrator.")}${createForm}<section class="panel announcements-panel">${items}</section>`;
 }
 
 function emergencyContactsTable() {
@@ -1574,348 +2334,13 @@ function overtimeApprovalStatus(record) {
 function overtimeApprovalTable() {
   const overtimeRows = reportRows.filter((record) => !record.id.startsWith("correction-") && record.checkOut && overtimeMinutes(record, record.employee) > 0);
   if (!overtimeRows.length) return emptyState("No overtime to review for this period.", "Calculated overtime appears after an employee completes a shift.", icons.clock);
-  return `<div class="table-wrap"><table><thead><tr><th>DATE</th><th>EMPLOYEE</th><th>SHIFT OVERTIME</th><th>APPROVAL</th><th></th></tr></thead><tbody>${overtimeRows.map((record) => {
+  const pendingReviewable = overtimeRows.filter((record) => !record.overtimeApproval && (state.admin || (state.manager && record.uid !== state.user.uid)));
+  return `${pendingReviewable.length > 1 ? `<div class="bulk-overtime-bar"><span>${pendingReviewable.length} pending overtime record(s)</span><button type="button" class="button small primary" id="approve-all-overtime">Approve all pending</button></div>` : ""}<div class="table-wrap"><table><thead><tr><th>DATE</th><th>EMPLOYEE</th><th>SHIFT OVERTIME</th><th>APPROVAL</th><th></th></tr></thead><tbody>${overtimeRows.map((record) => {
     const status = overtimeApprovalStatus(record);
     const employee = record.employee || {};
     const canReview = state.admin || (state.manager && record.uid !== state.user.uid);
     return `<tr><td>${dateLabel(attendanceDate(record))}</td><td>${employeeCell(employee)}</td><td>${formatOvertime(overtimeMinutes(record, employee))}</td><td>${badge(status)}</td><td>${!record.overtimeApproval && canReview ? `<button class="row-action" data-overtime-review="${escapeHtml(record.id)}:rejected">Reject</button> <button class="row-action" data-overtime-review="${escapeHtml(record.id)}:approved">Approve</button>` : ""}</td></tr>`;
   }).join("")}</tbody></table></div>`;
-}
-
-let payrollRows = [];
-let payrollFilterMonth = "";
-const rupees = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format((Number(paise) || 0) / 100);
-const rupeesToPaise = (value) => Math.round(Number(value) * 100);
-
-function payrollPage() {
-  if (!state.admin) return "";
-  const month = factoryLocalTime().date.slice(0, 7);
-  const paidTypes = state.payrollSettings?.paidLeaveTypes || ["Annual leave", "Sick leave", "Personal leave"];
-  return `${headerBlock("PAY & STATEMENTS", "Payroll", "Review monthly earnings, approved overtime and deductions. This is a payroll-ready estimate, not tax or statutory advice.")}
-    <section class="panel report-filters"><label>Payroll month<input id="payroll-month" type="month" value="${month}"></label><button class="button primary" id="load-payroll">Load payroll</button><button class="button outline" id="print-payroll">Print statement</button></section>
-    <div class="payroll-management-grid"><section class="panel request-form-panel"><h2>Salary policy</h2><p>Monthly base pay is prorated by scheduled workdays. Approved overtime uses a flat hourly rate.</p><form id="payroll-settings-form" class="stack-form compact"><label>Approved overtime rate (₹ / hour)<input name="overtimeRate" type="number" min="0" max="100000" step="0.01" required value="${((state.payrollSettings?.overtimeRatePaise ?? 10_000) / 100).toFixed(2)}"></label><fieldset class="paid-leave-options"><legend>Leave types counted as paid</legend>${["Annual leave", "Sick leave", "Personal leave", "Unpaid leave"].map((type) => `<label><input type="checkbox" name="paidLeaveType" value="${type}" ${paidTypes.includes(type) ? "checked" : ""}>${type}</label>`).join("")}</fieldset><button class="button primary" type="submit">Save payroll policy</button></form></section>
-    <section class="panel request-form-panel"><h2>Set monthly base salary</h2><p>Salary becomes effective from the selected month and remains until changed.</p><form id="salary-profile-form" class="stack-form compact"><label>Employee<select name="uid" required><option value="">Choose employee</option>${state.employees.filter((item) => item.active).map((employee) => `<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.fullName)} · ${escapeHtml(employee.employeeId)}</option>`).join("")}</select></label><label>Effective from<input name="month" type="month" required value="${month}"></label><label>Monthly salary (₹)<input name="monthlySalary" type="number" min="0" max="100000000" step="0.01" required></label><button class="button primary" type="submit">Save base salary</button></form></section>
-    <section class="panel request-form-panel"><h2>Add a deduction</h2><p>Only approved deductions are included in a generated statement.</p><form id="deduction-form" class="stack-form compact"><label>Employee<select name="uid" required><option value="">Choose employee</option>${state.employees.map((employee) => `<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.fullName)} · ${escapeHtml(employee.employeeId)}</option>`).join("")}</select></label><label>Payroll month<input name="month" type="month" required value="${month}"></label><label>Amount (₹)<input name="amount" type="number" min="0.01" max="100000000" step="0.01" required></label><label>Reason<textarea name="reason" required maxlength="300" rows="2"></textarea></label><button class="button outline" type="submit">Create deduction for review</button></form></section></div>
-    <section class="panel" id="payroll-deductions"><div class="panel-heading"><div><h2>Deductions · <span id="deduction-month-label">${dateLabel(`${month}-01`)}</span></h2><p>Approve or reject each proposed deduction before payroll generation.</p></div></div><div id="deduction-table">${deductionTable()}</div></section>
-    <div id="payroll-results"></div>`;
-}
-
-function deductionTable() {
-  if (!state.deductions.length) return emptyState("No deductions", "Proposed deductions will appear here for review.", icons.wallet);
-  return `<div class="table-wrap"><table><thead><tr><th>EMPLOYEE</th><th>AMOUNT</th><th>REASON</th><th>STATUS</th><th></th></tr></thead><tbody>${state.deductions.map((item) => `<tr><td>${escapeHtml(state.employees.find((person) => person.id === item.uid)?.fullName || item.employeeName)}</td><td>${rupees(item.amountPaise)}</td><td>${escapeHtml(item.reason)}</td><td>${badge(item.status)}</td><td>${item.status === "pending" ? `<button class="row-action" data-deduction-review="${escapeHtml(item.id)}:rejected">Reject</button> <button class="row-action" data-deduction-review="${escapeHtml(item.id)}:approved">Approve</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
-}
-
-function salaryStatementCard(statement, canGenerate = false) {
-  if (!statement) return emptyState("No salary statement yet", "Ask your administrator to set the salary and generate this month's statement.", icons.wallet);
-  return `<section class="panel salary-statement"><div class="panel-heading"><div><div class="eyebrow">AONE SHARMA FURNITURE · SALARY STATEMENT</div><h2>${dateLabel(`${statement.month}-01`)}</h2><p>${escapeHtml(statement.employeeName)} · ${escapeHtml(statement.employeeId)}</p></div>${canGenerate ? `<button class="button primary" data-generate-statement="${escapeHtml(statement.employeeUid)}">${icons.download} Generate statement</button>` : `<button class="button outline" id="print-statement">Print</button>`}</div><div class="salary-line-items"><div><span>Monthly base pay</span><b>${rupees(statement.basePayPaise)}</b></div><div><span>Scheduled / payable days</span><b>${statement.scheduledDays} / ${statement.payableDays}</b></div><div><span>Worked days</span><b>${statement.workedDays}</b></div><div><span>Paid / unpaid leave days</span><b>${statement.paidLeaveDays} / ${statement.unpaidLeaveDays}</b></div><div><span>Approved overtime (${(statement.approvedOvertimeMinutes / 60).toFixed(2)} hr × ${rupees(statement.overtimeRatePaise)}/hr)</span><b>${rupees(statement.overtimePayPaise)}</b></div><div><span>Approved deductions</span><b>− ${rupees(statement.approvedDeductionsPaise)}</b></div></div><div class="salary-net"><span>Estimated net pay · INR</span><strong>${rupees(statement.netPayPaise)}</strong></div><p class="salary-disclaimer">Estimate from recorded attendance, approved paid/unpaid leave, approved overtime and approved deductions. Review before payroll; it does not calculate tax, statutory contributions or other employer rules.</p></section>`;
-}
-
-function salaryStatementPage() {
-  const month = factoryLocalTime().date.slice(0, 7);
-  const statement = state.payrollStatements.find((item) => item.month === month);
-  return `${headerBlock("YOUR PAY", "Salary statement", "View your monthly statement. Only your own statement is available here.")}
-    <section class="panel report-filters"><label>Month<input id="employee-payroll-month" type="month" value="${month}"></label><button class="button primary" id="load-own-statement">View statement</button></section>
-    <div id="own-statement">${salaryStatementCard(statement)}</div>`;
-}
-
-function payableScheduledDays(month, employee) {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const dayCount = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
-  let count = 0;
-  for (let day = 1; day <= dayCount; day += 1) {
-    const date = `${month}-${String(day).padStart(2, "0")}`;
-    const weekday = new Date(Date.UTC(year, monthNumber - 1, day)).getUTCDay();
-    if (workingDays.includes(weekday) && date >= (employee.joiningDate || `${month}-01`)) count += 1;
-  }
-  return count;
-}
-
-function leaveDayCounts(month, employee, attendance, leaves) {
-  const paidTypes = state.payrollSettings?.paidLeaveTypes || ["Annual leave", "Sick leave", "Personal leave"];
-  const [year, monthNumber] = month.split("-").map(Number);
-  const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
-  const worked = new Set(attendance.filter((record) => record.uid === employee.id && record.checkIn).map(reportDate));
-  const leaveDates = new Map();
-  for (const leave of leaves.filter((item) => item.uid === employee.id && item.status === "approved")) {
-    const cursor = new Date(`${leave.startDate}T12:00:00Z`);
-    const end = new Date(`${leave.endDate}T12:00:00Z`);
-    while (cursor <= end) {
-      const date = cursor.toISOString().slice(0, 10);
-      if (date.startsWith(month) && !worked.has(date)) {
-        const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
-        if (workingDays.includes(weekday)) {
-          const leaveKind = paidTypes.includes(leave.leaveType) ? "paid" : "unpaid";
-          const existingKind = leaveDates.get(date);
-          if (existingKind && existingKind !== leaveKind) {
-            throw new Error(`Conflicting approved paid and unpaid leave overlaps on ${date} for ${employee.fullName}. Review the leave requests before payroll.`);
-          }
-          leaveDates.set(date, leaveKind);
-        }
-      }
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
-    }
-  }
-  const paid = [...leaveDates.values()].filter((type) => type === "paid").length;
-  const unpaid = [...leaveDates.values()].filter((type) => type === "unpaid").length;
-  return { paid, unpaid, leaveDates };
-}
-
-function computeSalaryStatement(month, employee, records, leaves, deductions, salaryProfile) {
-  const scheduledDays = payableScheduledDays(month, employee);
-  const employeeRecords = records.filter((record) => record.uid === employee.id && reportDate(record).startsWith(month));
-  const workedDays = new Set(employeeRecords.filter((record) => record.checkIn).map(reportDate)).size;
-  const leaveCounts = leaveDayCounts(month, employee, employeeRecords, leaves);
-  const payableDays = Math.min(scheduledDays, workedDays + leaveCounts.paid);
-  const monthlySalaryPaise = Number(salaryProfile?.monthlySalaryPaise || 0);
-  const basePayPaise = scheduledDays ? Math.round(monthlySalaryPaise * payableDays / scheduledDays) : 0;
-  const overtimeRatePaise = Number(state.payrollSettings?.overtimeRatePaise ?? 10_000);
-  const approvedOvertimeMinutes = employeeRecords.reduce((total, record) =>
-    total + (record.overtimeApproval === "approved" ? overtimeMinutes(record, employee) : 0), 0);
-  const overtimePayPaise = Math.round(approvedOvertimeMinutes * overtimeRatePaise / 60);
-  const approvedDeductionsPaise = deductions
-    .filter((item) => item.uid === employee.id && item.status === "approved")
-    .reduce((sum, item) => sum + Number(item.amountPaise || 0), 0);
-  const payBeforeDeductionsPaise = basePayPaise + overtimePayPaise;
-  if (approvedDeductionsPaise > payBeforeDeductionsPaise) {
-    throw new Error(`Approved deductions exceed ${employee.fullName}'s calculated pay for ${month}. Review deductions before generating.`);
-  }
-  return {
-    id: `${employee.id}_${month}`,
-    employeeUid: employee.id,
-    employeeName: employee.fullName,
-    employeeId: employee.employeeId,
-    department: employee.department,
-    month,
-    currency: "INR",
-    monthlySalaryPaise,
-    scheduledDays,
-    payableDays,
-    workedDays,
-    paidLeaveDays: leaveCounts.paid,
-    unpaidLeaveDays: leaveCounts.unpaid,
-    basePayPaise,
-    approvedOvertimeMinutes,
-    overtimeRatePaise,
-    overtimePayPaise,
-    approvedDeductionsPaise,
-    netPayPaise: payBeforeDeductionsPaise - approvedDeductionsPaise,
-    generatedAt: serverTimestamp()
-  };
-}
-
-async function loadPayroll() {
-  const month = document.querySelector("#payroll-month").value;
-  if (!/^\d{4}-\d{2}$/.test(month)) {
-    showToast("Choose a valid payroll month.", "error");
-    return;
-  }
-  const results = document.querySelector("#payroll-results");
-  results.innerHTML = `<section class="panel"><div class="loading-inline"><span class="spinner"></span>Calculating monthly payroll…</div></section>`;
-  try {
-    const from = `${month}-01`;
-    const [year, monthNumber] = month.split("-").map(Number);
-    const to = `${month}-${String(new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()).padStart(2, "0")}`;
-    const [attendanceSnapshot, correctionSnapshot, leaveSnapshot, deductionSnapshot] = await Promise.all([
-      getDocs(query(collection(db, "attendance"), where("checkIn", ">=", factoryTimestamp(from, "00:00")), where("checkIn", "<=", Timestamp.fromDate(new Date(factoryTimestamp(to, "23:59").toDate().getTime() + 59_999))), orderBy("checkIn", "desc"))),
-      getDocs(query(collection(db, "corrections"), where("date", ">=", from), where("date", "<=", to), where("status", "==", "approved"))),
-      getDocs(query(collection(db, "leaveRequests"), where("status", "==", "approved"))),
-      getDocs(query(collection(db, "deductions"), where("month", "==", month), orderBy("createdAt", "desc")))
-    ]);
-    const corrections = correctionSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-    const records = applyApprovedCorrections(
-      attendanceSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
-      corrections
-    );
-    const leaves = leaveSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-    const deductions = deductionSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-    const payrollMonthProfiles = state.payrollProfiles.filter((item) => item.month <= month);
-    const latestProfileFor = (uid) => payrollMonthProfiles
-      .filter((item) => item.uid === uid)
-      .sort((left, right) => right.month.localeCompare(left.month))[0];
-    payrollRows = state.employees.filter((item) => item.active && item.joiningDate <= to).map((employee) => ({
-      statement: computeSalaryStatement(month, employee, records, leaves, deductions, latestProfileFor(employee.id)),
-      employee
-    }));
-    state.deductions = deductions;
-    document.querySelector("#deduction-month-label").textContent = dateLabel(`${month}-01`);
-    document.querySelector("#deduction-table").innerHTML = deductionTable();
-    bindDeductionReviewButtons(document.querySelector("#deduction-table"));
-    state.payrollStatements = (await getDocs(query(collection(db, "payrollStatements"), where("month", "==", month))))
-      .docs.map((item) => ({ id: item.id, ...item.data() }));
-    payrollFilterMonth = month;
-    const totalPay = payrollRows.reduce((sum, item) => sum + item.statement.netPayPaise, 0);
-    const previewRow = payrollRows[0];
-    const preview = previewRow && (state.payrollStatements.find((saved) => saved.id === previewRow.statement.id) || previewRow.statement);
-    results.innerHTML = `<div class="stat-grid report-stats"><article class="stat-card"><div class="stat-top"><span>Employees</span><span class="stat-icon blue">${icons.people}</span></div><strong>${payrollRows.length}</strong><small>Active employees in period</small></article><article class="stat-card"><div class="stat-top"><span>Estimated payroll</span><span class="stat-icon green">${icons.wallet}</span></div><strong>${rupees(totalPay)}</strong><small>Excludes tax/statutory rules</small></article><article class="stat-card"><div class="stat-top"><span>Approved deductions</span><span class="stat-icon orange">${icons.alert}</span></div><strong>${rupees(payrollRows.reduce((sum, item) => sum + item.statement.approvedDeductionsPaise, 0))}</strong><small>Only reviewed deductions</small></article></div><section class="panel"><div class="panel-heading"><div><h2>Monthly salary statements</h2><p>${dateLabel(from)} – ${dateLabel(to)} · Generate a reviewed snapshot for each employee.</p></div></div><div class="table-wrap"><table><thead><tr><th>EMPLOYEE</th><th>WORKED / PAID LEAVE</th><th>BASE PAY</th><th>APPROVED OT</th><th>DEDUCTIONS</th><th>ESTIMATED NET</th><th>STATEMENT</th></tr></thead><tbody>${payrollRows.map(({ statement, employee }) => `<tr><td>${employeeCell(employee)}</td><td>${statement.workedDays} / ${statement.paidLeaveDays}</td><td>${rupees(statement.basePayPaise)}</td><td>${rupees(statement.overtimePayPaise)}</td><td>${rupees(statement.approvedDeductionsPaise)}</td><td><b>${rupees(statement.netPayPaise)}</b></td><td>${state.payrollStatements.some((saved) => saved.id === statement.id) ? `<span class="badge approved">Generated</span>` : `<button class="row-action" data-generate-statement="${escapeHtml(employee.id)}">Generate</button>`}</td></tr>`).join("")}</tbody></table></div></section>${salaryStatementCard(preview)}`;
-    results.querySelectorAll("[data-generate-statement]").forEach((button) => button.addEventListener("click", () => generateSalaryStatement(button.dataset.generateStatement)));
-    document.querySelector("#print-payroll")?.addEventListener("click", () => window.print());
-    document.querySelector("#print-statement")?.addEventListener("click", () => window.print());
-  } catch (error) {
-    results.innerHTML = `<div class="notice error">${escapeHtml(errorMessage(error))}</div>`;
-  }
-}
-
-async function generateSalaryStatement(uid) {
-  if (payrollFilterMonth !== document.querySelector("#payroll-month")?.value) {
-    showToast("Load payroll again before generating the statement.", "error");
-    return;
-  }
-  const row = payrollRows.find((item) => item.employee.id === uid);
-  if (!row) return;
-  try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, "payrollStatements", row.statement.id), {
-      ...row.statement,
-      generatedAt: serverTimestamp(),
-      generatedBy: state.user.uid
-    });
-    batch.set(doc(collection(db, "auditLogs")), {
-      actorUid: state.user.uid,
-      action: "payroll.statement.generated",
-      targetType: "payrollStatement",
-      targetId: row.statement.id,
-      department: "",
-      createdAt: serverTimestamp()
-    });
-    await batch.commit();
-    showToast(`Salary statement generated for ${row.employee.fullName}.`);
-    await loadPayroll();
-  } catch (error) {
-    showToast(errorMessage(error), "error");
-  }
-}
-
-async function loadOwnSalaryStatement() {
-  const month = document.querySelector("#employee-payroll-month").value;
-  if (!/^\d{4}-\d{2}$/.test(month)) {
-    showToast("Choose a valid statement month.", "error");
-    return;
-  }
-  try {
-    const snapshot = await getDoc(doc(db, "payrollStatements", `${state.user.uid}_${month}`));
-    const statement = snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
-    document.querySelector("#own-statement").innerHTML = salaryStatementCard(statement);
-    document.querySelector("#print-statement")?.addEventListener("click", () => window.print());
-  } catch (error) {
-    showToast(errorMessage(error), "error");
-  }
-}
-
-async function savePayrollSettings(event) {
-  event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  const ratePaise = rupeesToPaise(data.get("overtimeRate"));
-  const paidLeaveTypes = data.getAll("paidLeaveType");
-  if (!Number.isSafeInteger(ratePaise) || ratePaise < 0 || ratePaise > 10_000_000
-    || paidLeaveTypes.some((type) => !["Annual leave", "Sick leave", "Personal leave", "Unpaid leave"].includes(type))) {
-    showToast("Check the overtime rate and paid leave types.", "error");
-    return;
-  }
-  try {
-    await setDoc(doc(db, "settings", "payroll"), {
-      overtimeRatePaise: ratePaise,
-      paidLeaveTypes,
-      updatedBy: state.user.uid,
-      updatedAt: serverTimestamp()
-    });
-    state.payrollSettings = { overtimeRatePaise: ratePaise, paidLeaveTypes };
-    await audit("payroll.policy.updated", "settings", "payroll");
-    showToast("Payroll policy saved.");
-    renderWorkspace();
-  } catch (error) {
-    showToast(errorMessage(error), "error");
-  }
-}
-
-async function savePayrollProfile(event) {
-  event.preventDefault();
-  const values = Object.fromEntries(new FormData(event.currentTarget));
-  const salaryPaise = rupeesToPaise(values.monthlySalary);
-  if (!state.employees.some((item) => item.id === values.uid) || !/^\d{4}-\d{2}$/.test(values.month)
-    || !Number.isSafeInteger(salaryPaise) || salaryPaise <= 0 || salaryPaise > 100_000_000_000) {
-    showToast("Enter a valid employee, effective month and monthly salary.", "error");
-    return;
-  }
-  const id = `${values.uid}_${values.month}`;
-  try {
-    await setDoc(doc(db, "payrollProfiles", id), {
-      uid: values.uid,
-      month: values.month,
-      monthlySalaryPaise: salaryPaise,
-      updatedBy: state.user.uid,
-      updatedAt: serverTimestamp()
-    });
-    await audit("payroll.salary.updated", "payrollProfile", id);
-    showToast("Monthly base salary saved.");
-    await loadWorkspace();
-    state.page = "payroll";
-    renderWorkspace();
-  } catch (error) {
-    showToast(errorMessage(error), "error");
-  }
-}
-
-async function createDeduction(event) {
-  event.preventDefault();
-  const values = Object.fromEntries(new FormData(event.currentTarget));
-  const amountPaise = rupeesToPaise(values.amount);
-  const employee = state.employees.find((item) => item.id === values.uid);
-  if (!employee || !/^\d{4}-\d{2}$/.test(values.month) || !Number.isSafeInteger(amountPaise)
-    || amountPaise <= 0 || values.reason.trim().length < 3) {
-    showToast("Enter a valid employee, month, amount and deduction reason.", "error");
-    return;
-  }
-  try {
-    await addDoc(collection(db, "deductions"), {
-      uid: employee.id,
-      employeeName: employee.fullName,
-      month: values.month,
-      amountPaise,
-      reason: values.reason.trim(),
-      status: "pending",
-      createdBy: state.user.uid,
-      createdAt: serverTimestamp(),
-      reviewedBy: null,
-      reviewedAt: null
-    });
-    await audit("payroll.deduction.created", "deduction", values.uid, { month: values.month });
-    showToast("Deduction created and marked pending review.");
-    await loadWorkspace();
-    state.page = "payroll";
-    renderWorkspace();
-  } catch (error) {
-    showToast(errorMessage(error), "error");
-  }
-}
-
-async function reviewDeduction(compoundKey) {
-  const [deductionId, status] = compoundKey.split(":");
-  if (!state.admin || !["approved", "rejected"].includes(status)) return;
-  try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, "deductions", deductionId), {
-      status,
-      reviewedBy: state.user.uid,
-      reviewedAt: serverTimestamp()
-    });
-    const auditRef = doc(collection(db, "auditLogs"));
-    batch.set(auditRef, {
-      actorUid: state.user.uid,
-      action: `payroll.deduction.${status}`,
-      targetType: "deduction",
-      targetId: deductionId,
-      department: "",
-      createdAt: serverTimestamp()
-    });
-    await batch.commit();
-    showToast(`Deduction ${status}.`);
-    await loadWorkspace();
-    state.page = "payroll";
-    renderWorkspace();
-  } catch (error) {
-    showToast(errorMessage(error), "error");
-  }
 }
 
 function requestCard(item, type) {
@@ -1925,7 +2350,10 @@ function requestCard(item, type) {
     ? `<div class="request-dates">${dateLabel(item.startDate)} <span>→</span> ${dateLabel(item.endDate)}${item.leaveType ? ` · ${escapeHtml(item.leaveType)}` : ""}</div>`
     : `<div class="request-dates">${dateLabel(item.date)} · Requested: ${escapeHtml(item.requestedCheckIn || "—")} / ${escapeHtml(item.requestedCheckOut || "—")}</div>`;
   const canReview = canReviewTeam() && (!state.manager || item.uid !== state.user.uid);
-  return `<article class="request-card"><div class="request-main"><div class="request-symbol ${type}">${type === "leave" ? icons.calendar : icons.clock}</div><div><div class="request-title">${escapeHtml(type === "leave" ? "Leave request" : "Attendance correction")}${canReviewTeam() ? ` <span>· ${escapeHtml(employee?.fullName || item.employeeName || "Employee")}</span>` : ""}</div>${details}<p>${escapeHtml(item.reason)}</p><small>Submitted ${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : "just now"}${item.status === "approved" && type === "correction" ? " · Applied as an audited report adjustment; original check-in record remains unchanged." : ""}</small></div></div><div class="request-side">${badge(item.status || "Pending")}${canReview && pending ? `<div class="request-actions"><button class="button small outline" data-review="${type}:${escapeHtml(item.id)}:rejected">Reject</button><button class="button small primary" data-review="${type}:${escapeHtml(item.id)}:approved">Approve</button></div>` : ""}</div></article>`;
+  const leaveWaHref = type === "leave" && !pending && canReviewTeam()
+    ? whatsAppUrl("", `Aone Sharma Furniture — Leave Update\nEmployee: ${employee?.fullName || item.employeeName || "Employee"}\nDates: ${item.startDate} to ${item.endDate} (${item.leaveType || "Leave"})\nStatus: ${String(item.status || "").toUpperCase()}`)
+    : "";
+  return `<article class="request-card"><div class="request-main"><div class="request-symbol ${type}">${type === "leave" ? icons.calendar : icons.clock}</div><div><div class="request-title">${escapeHtml(type === "leave" ? "Leave request" : "Attendance correction")}${canReviewTeam() ? ` <span>· ${escapeHtml(employee?.fullName || item.employeeName || "Employee")}</span>` : ""}</div>${details}<p>${escapeHtml(item.reason)}</p><small>Submitted ${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : "just now"}${item.status === "approved" && type === "correction" ? " · Applied as an audited report adjustment; original check-in record remains unchanged." : ""}</small></div></div><div class="request-side">${badge(item.status || "Pending")}${canReview && pending ? `<div class="request-actions"><button class="button small outline" data-review="${type}:${escapeHtml(item.id)}:rejected">Reject</button><button class="button small primary" data-review="${type}:${escapeHtml(item.id)}:approved">Approve</button></div>` : ""}${leaveWaHref ? `<a class="button small outline" href="${escapeHtml(leaveWaHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : ""}</div></article>`;
 }
 
 function requestsPage() {
@@ -1938,6 +2366,94 @@ function requestsPage() {
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Leave requests</h2><p>${canReviewTeam() ? "Requests from your department" : "Your submitted leave requests"}</p></div></div>${state.leaves.length ? state.leaves.map((item) => requestCard(item, "leave")).join("") : emptyState("No leave requests", "Requests will appear here.", icons.calendar)}</section>
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Attendance corrections</h2><p>${canReviewTeam() ? "Review requests from your department" : "Your submitted correction requests"}</p></div></div>${corrections.length ? corrections.map((item) => requestCard(item, "correction")).join("") : emptyState("No correction requests", "Correction requests will appear here.", icons.clock)}</section>
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Shift swaps</h2><p>One-day shift exchanges require both employees and a manager's approval.</p></div></div>${state.shiftSwaps.length ? state.shiftSwaps.map(shiftSwapCard).join("") : emptyState("No shift swap requests", "Submitted shift swaps will appear here.", icons.clock)}</section>`;
+}
+
+function supportPage() {
+  const activeChat = state.supportChats.find((item) => item.id === state.activeSupportChatId);
+  const employeeChat = !state.admin ? state.supportChats[0] : null;
+  const chat = state.admin ? activeChat : employeeChat;
+  const title = state.admin ? "Employee support inbox" : "Support chat";
+  const description = state.admin
+    ? "Review and reply to employee questions."
+    : "Chat with your administrator about attendance or account issues.";
+  const inbox = state.admin
+    ? `<aside class="support-inbox panel"><div class="panel-heading"><div><h2>Conversations</h2><p>${state.supportChats.length} employees</p></div></div>${state.supportChats.length
+      ? state.supportChats.map((item) => `<button class="support-thread ${item.id === chat?.id ? "active" : ""}" type="button" data-support-chat="${escapeHtml(item.id)}"><span class="support-thread-top"><b>${escapeHtml(item.employeeName || "Employee")}</b>${badge(item.status === "answered" ? "Answered" : "Open")}</span><small>${escapeHtml(item.department || "")}</small><span>${escapeHtml(item.lastMessage || "")}</span></button>`).join("")
+      : emptyState("No support conversations yet", "Messages from employees will appear here.", icons.support)}</aside>`
+    : "";
+  const messages = chat
+    ? state.supportMessages.map((message) => `<article class="support-message ${message.senderRole === "admin" ? "from-admin" : "from-employee"}"><div class="support-message-meta"><b>${escapeHtml(message.senderName || (message.senderRole === "admin" ? "Administrator" : "Employee"))}</b><time>${message.createdAt?.toDate ? escapeHtml(message.createdAt.toDate().toLocaleString(state.language === "hi" ? "hi-IN" : undefined, { dateStyle: "short", timeStyle: "short" })) : "Just now"}</time></div><p>${escapeHtml(message.text || "")}</p></article>`).join("")
+    : "";
+  const emptyMessages = chat && state.supportMessages.length === 0
+    ? emptyState("No support messages yet", "Send a message to start the conversation.", icons.support)
+    : !chat ? emptyState("Select an employee conversation", "Choose an employee from the inbox to read and reply.", icons.support) : "";
+  return `${headerBlock(state.admin ? "EMPLOYEE SUPPORT" : "GET HELP", title, description)}
+    <section class="support-layout ${state.admin ? "admin-support" : "employee-support"}">
+      ${inbox}
+      <div class="support-conversation panel">
+        ${chat ? `<div class="support-conversation-heading"><div><h2>${escapeHtml(state.admin ? chat.employeeName || "Employee" : "Attendance or account support")}</h2><p>${escapeHtml(state.admin ? `${chat.department || ""} · ${chat.employeeId || ""}` : "Your messages are visible to the administrator.")}</p></div>${state.admin ? badge(chat.status === "answered" ? "Answered" : "Open") : ""}</div>` : ""}
+        <div class="support-messages" aria-live="polite">${messages || emptyMessages}</div>
+        ${(state.admin ? chat : true) ? `<form id="support-message-form" class="support-message-form"><label class="sr-only" for="support-message-input">Send a message</label><textarea id="support-message-input" name="message" rows="2" maxlength="2000" placeholder="Type your message…" required></textarea><button class="button primary" type="submit">Send</button></form>` : ""}
+      </div>
+    </section>`;
+}
+
+async function sendSupportMessage(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const input = form.elements.message;
+  const text = input.value.trim();
+  if (state.busy) return;
+  if (!text || text.length > 2000) {
+    showToast("Enter a message (up to 2000 characters).", "error");
+    return;
+  }
+  const chatId = state.admin ? state.activeSupportChatId : state.user.uid;
+  if (!chatId) {
+    showToast("Select an employee conversation.", "error");
+    return;
+  }
+  setBusy(true);
+  try {
+    const chatRef = doc(db, "supportChats", chatId);
+    const existingChat = await getDoc(chatRef);
+    const batch = writeBatch(db);
+    if (!existingChat.exists()) {
+      if (state.admin) throw new Error("Select an employee conversation.");
+      batch.set(chatRef, {
+        uid: state.user.uid,
+        employeeName: state.profile.fullName,
+        employeeId: state.profile.employeeId || "",
+        department: state.profile.department || "",
+        status: "open",
+        lastMessage: text,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      batch.update(chatRef, {
+        lastMessage: text,
+        status: state.admin ? "answered" : "open",
+        updatedAt: serverTimestamp()
+      });
+    }
+    const msgRef = doc(collection(db, "supportChats", chatId, "messages"));
+    batch.set(msgRef, {
+      uid: state.user.uid,
+      senderRole: state.admin ? "admin" : "employee",
+      senderName: state.admin ? "Administrator" : state.profile.fullName,
+      text,
+      createdAt: serverTimestamp()
+    });
+    await batch.commit();
+    form.reset();
+    showToast("Support message sent.");
+  } catch (error) {
+    console.error("Support message could not be sent.", error);
+    showToast(errorMessage(error) || "Could not send your message. Please try again.", "error");
+  } finally {
+    setBusy(false);
+  }
 }
 
 function shiftSwapCard(item) {
@@ -2060,8 +2576,31 @@ function settingsPage() {
   if (!state.admin) return "";
   const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
   const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  return `${headerBlock("FACTORY CONFIGURATION", "Settings", "Configure shifts and working days.")}
+  const holidays = Array.isArray(state.settings?.holidays) ? [...state.settings.holidays].sort((a, b) => a.date.localeCompare(b.date)) : [];
+  const company = state.settings?.company || {};
+  const geofence = state.settings?.geofence || {};
+  return `${headerBlock("FACTORY CONFIGURATION", "Settings", "Configure shifts, working days, holidays, geofence and company details.")}
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Company &amp; WhatsApp details</h2><p>Displayed automatically on printed salary slips, staff ID cards and WhatsApp quotes.</p></div></div>
+      <form id="company-settings-form" class="form-grid">
+        <label class="field-full">Factory address<input name="address" maxlength="180" placeholder="Industrial Area, Plot No. ..." value="${escapeHtml(company.address || "")}"></label>
+        <label>Contact phone<input name="phone" maxlength="30" placeholder="+91 98XXXXXXXX" value="${escapeHtml(company.phone || "")}"></label>
+        <label>WhatsApp number (digits + country code)<input name="whatsapp" maxlength="20" placeholder="9198XXXXXXXX" value="${escapeHtml(company.whatsapp || "")}"></label>
+        <label>GSTIN (optional)<input name="gst" maxlength="25" placeholder="22AAAAA0000A1Z5" value="${escapeHtml(company.gst || "")}"></label>
+        <label>Authorized signatory<input name="signatory" maxlength="80" placeholder="Proprietor / Manager" value="${escapeHtml(company.signatory || "")}"></label>
+        <div class="field-full modal-actions"><button class="button primary" type="submit">Save company details</button></div>
+      </form></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Factory working days</h2><p>Select the days your factory normally operates.</p></div></div><form id="working-days-form"><div class="day-options">${dayNames.map((day, index) => `<label class="day-option"><input type="checkbox" name="day" value="${index}" ${workingDays.includes(index) ? "checked" : ""}><span>${day.slice(0, 3)}</span></label>`).join("")}</div><button class="button primary" type="submit">Save working days</button></form></section>
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Holiday &amp; festival calendar</h2><p>Holidays are excluded from absences and salary deductions automatically.</p></div></div>
+      <form id="holiday-form" class="inline-add-form"><label>Date<input name="date" type="date" required></label><label>Festival / Holiday name<input name="name" maxlength="80" placeholder="Diwali, Holi, Independence Day" required></label><button class="button primary" type="submit">Add holiday</button></form>
+      ${holidays.length ? `<div class="holiday-chips">${holidays.map((item) => `<span class="holiday-chip"><b>${escapeHtml(item.name)}</b><small>${dateLabel(item.date)}</small><button type="button" class="chip-remove" data-delete-holiday="${escapeHtml(item.date)}" aria-label="Remove ${escapeHtml(item.name)}">×</button></span>`).join("")}</div>` : `<p class="form-help">No holidays configured yet.</p>`}</section>
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Factory geofence (free GPS check)</h2><p>Shows whether check-ins happen inside or outside the factory radius. Informational only; client GPS can vary indoors.</p></div></div>
+      <form id="geofence-form" class="form-grid">
+        <label class="field-full toggle-row"><input type="checkbox" name="enabled" ${geofence.enabled ? "checked" : ""}><span>Enable factory distance badge on check-ins</span></label>
+        <label>Latitude<input name="latitude" type="number" step="0.00001" placeholder="28.6139" value="${geofence.latitude ?? ""}"></label>
+        <label>Longitude<input name="longitude" type="number" step="0.00001" placeholder="77.2090" value="${geofence.longitude ?? ""}"></label>
+        <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 150)}"></label>
+        <div class="field-full modal-actions"><button type="button" class="button outline" id="use-current-geofence">Use current location</button><button class="button primary" type="submit">Save geofence</button></div>
+      </form></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Shift schedule</h2><p>Grace periods and absence deadlines determine the daily status summary.</p></div><button class="button outline" id="add-shift">${icons.plus} Add shift</button></div><div class="notice info">Overtime is calculated automatically for minutes after the assigned shift's scheduled end.</div>
       ${state.shifts.length ? `<div class="shift-list">${state.shifts.map((shift) => `<div class="shift-row"><span class="shift-symbol">◷</span><div><b>${escapeHtml(shift.name)}</b><small>${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))} · ${Number(shift.graceMinutes)} min grace</small></div><span class="deadline-label">Absence after ${Number(shift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(shift.id)}">Edit</button></div>`).join("")}</div>` : emptyState("No shifts configured", "Add the factory's first shift to get started.", icons.clock)}
       <div id="shift-dialog-root"></div></section>
@@ -2070,16 +2609,290 @@ function settingsPage() {
 
 function attendancePage() {
   const month = todayKey().slice(0, 7);
-  const records = state.attendance.filter((record) => attendanceDate(record).startsWith(month));
+  const summary = monthlyAttendanceSummary(state.monthAttendance, state.leaves, month, state.profile);
+  const records = summary.records;
   return `${headerBlock("PERSONAL RECORD", "My attendance", "A clear view of your recorded shifts and arrival times.", `<label class="month-picker">MONTH<input id="attendance-month" type="month" value="${month}"></label>`)}
-    <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Recorded days</span><span class="stat-icon blue">▦</span></div><strong id="month-count">${records.length}</strong><small>This month</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">◷</span></div><strong id="month-late">${records.filter((record) => isLate(record, state.profile)).length}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Approved leave</span><span class="stat-icon green">✓</span></div><strong>${state.leaves.filter((leave) => leave.status === "approved").length}</strong><small>Approved requests</small></article></div>
+    <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Present</span><span class="stat-icon blue">▦</span></div><strong id="month-count">${summary.present}</strong><small>Days this month</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">◷</span></div><strong id="month-late">${summary.late}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Leave</span><span class="stat-icon green">✓</span></div><strong id="month-leave">${summary.leaveDays}</strong><small>Approved workdays</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon blue">◷</span></div><strong id="month-overtime">${formatOvertime(summary.overtime)}</strong><small>Completed shifts</small></article></div>
+    <section class="panel monthly-overview-panel"><div class="panel-heading"><div><h2>Monthly calendar</h2><p>Attendance status by day</p></div></div><div id="personal-calendar">${attendanceCalendar(month, records, state.profile, state.leaves)}</div></section>
     <section class="panel"><div id="personal-history">${attendanceTable(records, state.profile)}</div></section>`;
+}
+
+function salaryCalculation(employee, month, inputs = {}, records = state.monthAttendance, leaves = state.leaves) {
+  const workingDaysConfig = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
+  const holidays = getHolidayMap(state.settings);
+  const today = todayKey();
+  const monthDates = monthDayKeys(month);
+  const workingDates = monthDates.filter((date) =>
+    workingDaysConfig.includes(new Date(`${date}T12:00:00+05:30`).getUTCDay()) && !holidays.has(date)
+  );
+  const elapsedWorkingDates = workingDates.filter((date) => date <= today);
+  const employeeRecords = records.filter((record) =>
+    record.uid === employee.id && attendanceDate(record).startsWith(month)
+  );
+  const uniqueDates = new Set();
+  let halfDays = 0;
+  let fullPresentDays = 0;
+  for (const record of employeeRecords) {
+    const d = attendanceDate(record);
+    if (!d || uniqueDates.has(d)) continue;
+    uniqueDates.add(d);
+    if (attendanceStatus(record, employee) === "Half day") halfDays += 1;
+    else fullPresentDays += 1;
+  }
+  const presentDays = fullPresentDays + halfDays;
+  const effectivePresentCredits = fullPresentDays + halfDays * 0.5;
+  let paidLeaveDays = 0;
+  let unpaidLeaveDays = 0;
+  for (const date of workingDates) {
+    if (uniqueDates.has(date)) continue;
+    const approvedLeave = leaves.find((leave) =>
+      leave.uid === employee.id
+      && leave.status === "approved"
+      && leave.startDate <= date
+      && leave.endDate >= date
+    );
+    if (!approvedLeave) continue;
+    if (approvedLeave.leaveType === "Unpaid leave") unpaidLeaveDays += 1;
+    else paidLeaveDays += 1;
+  }
+  const absentDays = Math.max(
+    0,
+    elapsedWorkingDates.filter((date) =>
+      !uniqueDates.has(date)
+      && (!employee.joiningDate || employee.joiningDate <= date)
+      && !leaves.some((leave) => leave.uid === employee.id && leave.status === "approved" && leave.startDate <= date && leave.endDate >= date)
+    ).length
+  );
+  const approvedOvertimeMinutes = employeeRecords
+    .filter((record) => record.overtimeApproval === "approved")
+    .reduce((total, record) => total + overtimeMinutes(record, employee), 0);
+  const basic = Number(inputs.basic || 0);
+  const allowances = Number(inputs.allowances || 0);
+  const overtimeRate = Number(inputs.overtimeRate || 0);
+  const advanceDeduction = Number(inputs.advanceDeduction || 0);
+  const otherDeductions = Number(inputs.otherDeductions || 0);
+  const monthlyEarnings = basic + allowances;
+  const perDay = workingDates.length ? monthlyEarnings / workingDates.length : 0;
+  const unpaidLeaveDeduction = unpaidLeaveDays * perDay;
+  const absentDeduction = absentDays * perDay;
+  const halfDayDeduction = halfDays * perDay * 0.5;
+  // Fixed: deduct unpaid leave, absences, and half-day difference ONCE (no double deduction).
+  const earnedSalary = Math.max(0, monthlyEarnings - unpaidLeaveDeduction - absentDeduction - halfDayDeduction);
+  const overtimePay = (approvedOvertimeMinutes / 60) * overtimeRate;
+  const grossPay = earnedSalary + overtimePay;
+  const totalDeductions = unpaidLeaveDeduction + absentDeduction + halfDayDeduction + advanceDeduction + otherDeductions;
+  const netPay = Math.max(0, grossPay - advanceDeduction - otherDeductions);
+  return {
+    workingDays: workingDates.length,
+    holidayDays: monthDates.filter((date) => holidays.has(date)).length,
+    presentDays,
+    halfDays,
+    effectivePresentCredits,
+    paidLeaveDays,
+    unpaidLeaveDays,
+    absentDays,
+    approvedOvertimeMinutes,
+    overtimeHours: approvedOvertimeMinutes / 60,
+    basic,
+    allowances,
+    overtimeRate,
+    advanceDeduction,
+    otherDeductions,
+    perDay,
+    earnedSalary,
+    unpaidLeaveDeduction,
+    absentDeduction,
+    halfDayDeduction,
+    overtimePay,
+    grossPay,
+    totalDeductions,
+    netPay
+  };
+}
+
+const rupee = (amount) => new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 2
+}).format(Number(amount || 0));
+
+function advancesLedgerTotals(uid, month) {
+  let advance = 0;
+  let bonus = 0;
+  let deduction = 0;
+  for (const item of state.advances) {
+    if (item.uid !== uid || item.month !== month) continue;
+    if (item.type === "bonus") bonus += Number(item.amount || 0);
+    else if (item.type === "deduction") deduction += Number(item.amount || 0);
+    else advance += Number(item.amount || 0);
+  }
+  return { advance, bonus, deduction };
+}
+
+function salarySlipsPage() {
+  const month = todayKey().slice(0, 7);
+  if (state.admin) {
+    const activeEmployees = state.employees.filter((employee) => employee.active);
+    const employeeOptions = activeEmployees.map((employee) =>
+      `<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.fullName)} (${escapeHtml(employee.employeeId)})</option>`
+    ).join("");
+    return `${headerBlock("FACTORY PAYROLL", "Salary slips", "Generate duty-based salary slips, track advances and export monthly payroll.", `<button type="button" class="button outline" id="export-payroll-csv">${icons.download} Export Payroll CSV</button>`)}
+      <section class="panel salary-form-panel"><div class="panel-heading"><div><h2>Generate monthly salary slip</h2><p>Holidays, half-days, approved corrections, overtime and advances auto-sync. Unpaid leave and absences are deducted only once.</p></div></div>
+      <form id="salary-slip-form" class="form-grid salary-slip-form">
+        <label>Month<input name="month" type="month" value="${month}" required></label>
+        <label>Employee<select name="uid" required><option value="">Select employee</option>${employeeOptions}</select></label>
+        <label>Basic salary (INR)<input name="basic" type="number" min="0" step="0.01" value="0" required></label>
+        <label>Allowances / Bonus (INR)<input name="allowances" type="number" min="0" step="0.01" value="0"></label>
+        <label>Overtime rate (INR/hour)<input name="overtimeRate" type="number" min="0" step="0.01" value="0"></label>
+        <label>Advance deducted (INR)<input name="advanceDeduction" type="number" min="0" step="0.01" value="0"></label>
+        <label>Other deductions (INR)<input name="otherDeductions" type="number" min="0" step="0.01" value="0"></label>
+        <label>Payment note<input name="paymentNote" maxlength="300" placeholder="Optional bank or payment note"></label>
+        <div class="field-full modal-actions"><button class="button primary" type="submit">Generate salary slip</button></div>
+      </form></section>
+      <section class="panel salary-form-panel"><div class="panel-heading"><div><h2>Advance / kharch &amp; bonus ledger</h2><p>Selecting an employee &amp; month above automatically pulls totals from this ledger.</p></div></div>
+      <form id="advance-form" class="form-grid">
+        <label>Employee<select name="uid" required><option value="">Select employee</option>${employeeOptions}</select></label>
+        <label>Month<input name="month" type="month" value="${month}" required></label>
+        <label>Date<input name="date" type="date" value="${todayKey()}" required></label>
+        <label>Type<select name="type"><option value="advance">Advance / Kharch</option><option value="bonus">Bonus / Allowance</option><option value="deduction">Other deduction</option></select></label>
+        <label>Amount (INR)<input name="amount" type="number" min="1" step="0.01" required></label>
+        <label>Note<input name="note" maxlength="300" placeholder="Cash advance, festival bonus…"></label>
+        <div class="field-full modal-actions"><button class="button outline" type="submit">Record entry</button></div>
+      </form>
+      ${advancesTable(state.advances, true)}</section>
+      ${salarySlipList(state.salarySlips)}`;
+  }
+  return `${headerBlock("YOUR PAYROLL", "Salary slips", "View and print your monthly salary slips and advance history.")}${salarySlipList(state.salarySlips)}<section class="panel"><div class="panel-heading"><div><h2>Your advance &amp; bonus ledger</h2><p>Recorded entries from your administrator</p></div></div>${advancesTable(state.advances, false)}</section>`;
+}
+
+function advancesTable(entries, canDelete) {
+  if (!entries.length) return emptyState("No ledger entries", "Advances, bonuses and deductions will appear here.", icons.download);
+  return `<div class="table-wrap"><table><thead><tr><th>DATE</th><th>MONTH</th>${canDelete ? "<th>EMPLOYEE</th>" : ""}<th>TYPE</th><th>AMOUNT</th><th>NOTE</th>${canDelete ? "<th></th>" : ""}</tr></thead><tbody>${entries.map((entry) => {
+    const label = entry.type === "bonus" ? "Bonus" : entry.type === "deduction" ? "Deduction" : "Advance";
+    return `<tr><td>${dateLabel(entry.date)}</td><td>${escapeHtml(entry.month)}</td>${canDelete ? `<td>${escapeHtml(entry.employeeName || "Employee")}</td>` : ""}<td>${badge(label)}</td><td><b>${rupee(entry.amount)}</b></td><td>${escapeHtml(entry.note || "—")}</td>${canDelete ? `<td><button class="row-action" data-delete-advance="${escapeHtml(entry.id)}">Delete</button></td>` : ""}</tr>`;
+  }).join("")}</tbody></table></div>`;
+}
+
+function salarySlipList(slips) {
+  if (!slips.length) return `<section class="panel">${emptyState("No salary slips", "Generated salary slips will appear here.", icons.download)}</section>`;
+  return `<section class="panel salary-slip-list"><div class="table-wrap"><table><thead><tr><th>MONTH</th><th>EMPLOYEE</th><th>WORKING DAYS</th><th>PRESENT</th><th>LEAVE</th><th>NET PAY</th><th></th></tr></thead><tbody>${slips.map((slip) => {
+    const employee = state.employees.find((item) => item.id === slip.uid);
+    return `<tr><td>${escapeHtml(slip.month)}</td><td>${escapeHtml(employee?.fullName || slip.employeeName || "Employee")}</td><td>${Number(slip.workingDays || 0)}</td><td>${Number(slip.presentDays || 0)}</td><td>${Number(slip.paidLeaveDays || 0) + Number(slip.unpaidLeaveDays || 0)}</td><td><b>${rupee(slip.netPay)}</b></td><td><button class="row-action" data-print-salary="${escapeHtml(slip.id)}">Print / PDF</button> <button class="row-action" data-wa-salary="${escapeHtml(slip.id)}">WhatsApp</button></td></tr>`;
+  }).join("")}</tbody></table></div></section>`;
+}
+
+async function saveSalarySlip(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const employee = state.employees.find((item) => item.id === values.uid);
+  if (!employee) {
+    showToast("Select an employee.", "error");
+    return;
+  }
+  const slipId = `${employee.id}_${values.month}`;
+  setBusy(true);
+  try {
+    const [year, monthNumber] = values.month.split("-").map(Number);
+    const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1) - 330 * 60_000);
+    const nextMonth = new Date(Date.UTC(year, monthNumber, 1) - 330 * 60_000);
+    const monthFirst = `${values.month}-01`;
+    const monthLast = monthDayKeys(values.month).slice(-1)[0];
+    const [attendanceSnapshot, leaveSnapshot, correctionSnapshot] = await Promise.all([
+      getDocs(query(
+        collection(db, "attendance"),
+        where("uid", "==", employee.id),
+        where("checkIn", ">=", Timestamp.fromDate(monthStart)),
+        where("checkIn", "<", Timestamp.fromDate(nextMonth)),
+        orderBy("checkIn", "desc")
+      )),
+      getDocs(query(
+        collection(db, "leaveRequests"),
+        where("uid", "==", employee.id),
+        orderBy("createdAt", "desc"),
+        limit(300)
+      )),
+      getDocs(query(
+        collection(db, "corrections"),
+        where("uid", "==", employee.id),
+        where("status", "==", "approved"),
+        where("date", ">=", monthFirst),
+        where("date", "<=", monthLast)
+      )).catch(() => ({ docs: [] }))
+    ]);
+    const rawRecords = attendanceSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    const approvedCorrections = correctionSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    const monthRecords = applyApprovedCorrections(rawRecords, approvedCorrections);
+    const monthLeaves = leaveSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    const calculation = salaryCalculation(employee, values.month, values, monthRecords, monthLeaves);
+    await setDoc(doc(db, "salarySlips", slipId), {
+      uid: employee.id,
+      employeeName: employee.fullName,
+      employeeId: employee.employeeId,
+      department: employee.department,
+      designation: employee.designation,
+      month: values.month,
+      paymentNote: values.paymentNote.trim(),
+      ...calculation,
+      createdBy: state.user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    await audit("salarySlip.generated", "salarySlip", slipId, { month: values.month, uid: employee.id, netPay: calculation.netPay });
+    showToast("Salary slip generated.");
+    await loadWorkspace();
+    state.page = "salary";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function printSalarySlip(slipId) {
+  const slip = state.salarySlips.find((item) => item.id === slipId);
+  if (!slip) return;
+  const popup = window.open("", "_blank", "width=900,height=700");
+  if (!popup) {
+    showToast("Allow pop-ups to print the salary slip.", "error");
+    return;
+  }
+  popup.opener = null;
+  const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
+    .format(new Date(`${slip.month}-01T12:00:00+05:30`));
+  const company = state.settings?.company || {};
+  const companyMeta = [company.address, company.phone ? `Ph: ${company.phone}` : "", company.gst ? `GSTIN: ${company.gst}` : ""].filter(Boolean).join(" · ");
+  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Salary Slip - ${escapeHtml(slip.employeeName)} - ${escapeHtml(slip.month)}</title><style>
+    body{font-family:Arial,sans-serif;color:#14282c;margin:24px;background:#f4f6f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .slip{max-width:820px;margin:auto;background:#fff;border:1px solid #c9d6d8;border-radius:16px;padding:30px;box-shadow:0 12px 30px rgba(14,63,70,0.08)}
+    .brand{display:flex;align-items:center;gap:16px;border-bottom:3px solid #176d78;background:linear-gradient(125deg,#0d2b30,#144d56);color:#fff;padding:18px 22px;border-radius:12px}
+    .brand img{width:76px;height:76px;border-radius:14px;object-fit:cover;border:2px solid #e6b475;box-shadow:0 8px 18px rgba(0,0,0,0.32);flex:0 0 76px}
+    .brand h1{font-size:22px;margin:0;letter-spacing:-0.01em}.brand p{margin:4px 0 0;color:#d6e9ea;font-size:12px}.period{margin-left:auto;text-align:right;font-size:13px;color:#f0cfa1}.period b{color:#fff}
+    .details,.totals{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
+    .details div,.totals div{display:flex;justify-content:space-between;border-bottom:1px solid #e4ecec;padding:8px 0}.total{font-size:17px;font-weight:700;color:#176d78;border-bottom:2px solid #176d78}
+    .attendance{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:20px 0}.attendance div{border:1px solid #d5e2e3;border-radius:10px;padding:10px 6px;text-align:center;background:#f7fafa}
+    .attendance b{display:block;font-size:17px;color:#0e3f46}.attendance span{font-size:10px;color:#5f7478}.note{margin-top:18px;color:#54696d;font-size:12px}
+    .signatures{display:flex;justify-content:space-between;gap:40px;margin-top:46px;padding-top:10px;font-size:12px;color:#4f666b}
+    .signatures div{flex:1;border-top:1px dashed #8fa5a9;padding-top:8px;text-align:center}
+    @media print{body{margin:0;background:#fff}.slip{border:0;box-shadow:none;max-width:none;padding:16px}}
+  </style></head><body><main class="slip">
+    <header class="brand"><img src="${BRAND_LOGO_3D_PRINT}" alt="Aone Sharma Furniture"><div><h1>Aone Sharma Furniture</h1><p>Salary Slip · ${escapeHtml(monthLabel)}</p>${companyMeta ? `<p>${escapeHtml(companyMeta)}</p>` : ""}</div><div class="period"><b>Employee ID</b><br>${escapeHtml(slip.employeeId)}</div></header>
+    <section class="details"><div><span>Employee</span><b>${escapeHtml(slip.employeeName)}</b></div><div><span>Department</span><b>${escapeHtml(slip.department)}</b></div><div><span>Designation</span><b>${escapeHtml(slip.designation)}</b></div><div><span>Month</span><b>${escapeHtml(monthLabel)}</b></div></section>
+    <section class="attendance"><div><b>${Number(slip.workingDays || 0)}</b><span>Working days</span></div><div><b>${Number(slip.presentDays || 0)}</b><span>Present</span></div><div><b>${Number(slip.halfDays || 0)}</b><span>Half days</span></div><div><b>${Number(slip.paidLeaveDays || 0)}</b><span>Paid leave</span></div><div><b>${Number(slip.unpaidLeaveDays || 0)}</b><span>Unpaid leave</span></div><div><b>${Number(slip.absentDays || 0)}</b><span>Absent</span></div></section>
+    <section class="totals"><div><span>Basic salary</span><b>${rupee(slip.basic)}</b></div><div><span>Allowances / Bonus</span><b>${rupee(slip.allowances)}</b></div><div><span>Earned salary</span><b>${rupee(slip.earnedSalary)}</b></div><div><span>Approved overtime (${escapeHtml(Number(slip.overtimeHours || 0).toFixed(2))} hr)</span><b>${rupee(slip.overtimePay)}</b></div><div><span>Unpaid leave deduction</span><b>${rupee(slip.unpaidLeaveDeduction)}</b></div><div><span>Absent deduction</span><b>${rupee(slip.absentDeduction)}</b></div><div><span>Half-day deduction</span><b>${rupee(slip.halfDayDeduction || 0)}</b></div><div><span>Advance deduction</span><b>${rupee(slip.advanceDeduction)}</b></div><div><span>Other deductions</span><b>${rupee(slip.otherDeductions)}</b></div><div class="total"><span>Net payable</span><b>${rupee(slip.netPay)}</b></div></section>
+    ${slip.paymentNote ? `<p class="note"><b>Payment note:</b> ${escapeHtml(slip.paymentNote)}</p>` : ""}
+    <div class="signatures"><div>Employee Signature</div><div>Authorized Signatory · ${escapeHtml(company.signatory || "Aone Sharma Furniture")}</div></div>
+  </main></body></html>`);
+  popup.document.close();
+  popup.focus();
+  window.setTimeout(() => popup.print(), 300);
 }
 
 function profilePage() {
   const profile = state.profile;
   const contact = state.emergencyContacts.find((item) => item.id === state.user.uid) || {};
-  return `${headerBlock("YOUR DETAILS", "My profile", "Your employee information is managed by your factory administrator.")}
+  return `${headerBlock("YOUR DETAILS", "My profile", "Your employee information is managed by your factory administrator.", `<button type="button" class="button outline" id="print-my-id-card">${icons.download} Print ID Card</button>`)}
     <section class="panel profile-card"><div class="profile-hero"><div class="avatar profile-avatar">${escapeHtml(profile.fullName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase())}</div><div><h2>${escapeHtml(profile.fullName)}</h2><p>${escapeHtml(profile.designation)} · ${escapeHtml(profile.department)}</p></div>${badge(profile.active ? "Active" : "Inactive")}</div>
     <div class="profile-details"><div><small>EMPLOYEE ID</small><b>${escapeHtml(profile.employeeId)}</b></div><div><small>WORK EMAIL</small><b>${escapeHtml(profile.email)}</b></div><div><small>DEPARTMENT</small><b>${escapeHtml(profile.department)}</b></div><div><small>SHIFT TODAY</small><b>${escapeHtml(selectedShift(state.effectiveShiftId || profile.shiftId)?.name || "Not assigned")}</b></div><div><small>JOINING DATE</small><b>${dateLabel(profile.joiningDate)}</b></div></div></section>
     <section class="panel request-form-panel"><h2>Emergency contact</h2><p>This information is private to you and factory administrators.</p><form id="emergency-contact-form" class="form-grid"><label>Contact name<input name="name" required maxlength="90" value="${escapeHtml(contact.name || "")}"></label><label>Relationship<input name="relationship" required maxlength="40" value="${escapeHtml(contact.relationship || "")}"></label><label>Phone number<input name="phone" type="tel" required maxlength="25" pattern="[+0-9() .-]{7,25}" value="${escapeHtml(contact.phone || "")}"></label><div class="field-full"><button class="button primary" type="submit">Save emergency contact</button></div></form></section>`;
@@ -2112,23 +2925,41 @@ function bindPageActions() {
   document.querySelector("#employee-form")?.addEventListener("submit", saveEmployee);
   document.querySelector("#employee-search")?.addEventListener("input", filterEmployees);
   document.querySelector("#employee-status")?.addEventListener("change", filterEmployees);
+  document.querySelector("#employee-department")?.addEventListener("change", filterEmployees);
+  document.querySelector("#employee-shift")?.addEventListener("change", filterEmployees);
   document.querySelectorAll("[data-toggle-employee]").forEach((button) => button.addEventListener("click", () => toggleEmployee(button.dataset.toggleEmployee)));
   document.querySelectorAll("[data-edit-employee]").forEach((button) => button.addEventListener("click", () => editEmployee(button.dataset.editEmployee)));
+  document.querySelectorAll("[data-id-card]").forEach((button) => button.addEventListener("click", () => printEmployeeIdCard(button.dataset.idCard)));
+  document.querySelector("#print-my-id-card")?.addEventListener("click", () => printEmployeeIdCard(state.user.uid));
   document.querySelector("#apply-report")?.addEventListener("click", loadReport);
   document.querySelector("#export-csv")?.addEventListener("click", exportReport);
-  document.querySelector("#export-payroll")?.addEventListener("click", exportPayrollCsv);
-  document.querySelector("#load-payroll")?.addEventListener("click", loadPayroll);
-  document.querySelector("#payroll-settings-form")?.addEventListener("submit", savePayrollSettings);
-  document.querySelector("#salary-profile-form")?.addEventListener("submit", savePayrollProfile);
-  document.querySelector("#deduction-form")?.addEventListener("submit", createDeduction);
-  bindDeductionReviewButtons();
-  document.querySelector("#load-own-statement")?.addEventListener("click", loadOwnSalaryStatement);
-  document.querySelector("#print-statement")?.addEventListener("click", () => window.print());
+  document.querySelector("#export-payroll-csv")?.addEventListener("click", exportPayrollCsv);
+  document.querySelector("#salary-slip-form")?.addEventListener("submit", saveSalarySlip);
+  document.querySelector("#salary-slip-form [name='uid']")?.addEventListener("change", autoFillSalaryAdvance);
+  document.querySelector("#salary-slip-form [name='month']")?.addEventListener("change", autoFillSalaryAdvance);
+  document.querySelector("#advance-form")?.addEventListener("submit", saveAdvanceEntry);
+  document.querySelectorAll("[data-delete-advance]").forEach((button) => button.addEventListener("click", () => deleteAdvanceEntry(button.dataset.deleteAdvance)));
+  document.querySelectorAll("[data-print-salary]").forEach((button) => button.addEventListener("click", () => printSalarySlip(button.dataset.printSalary)));
+  document.querySelectorAll("[data-wa-salary]").forEach((button) => button.addEventListener("click", () => shareSalaryWhatsApp(button.dataset.waSalary)));
+  document.querySelector("#company-settings-form")?.addEventListener("submit", saveCompanySettings);
+  document.querySelector("#holiday-form")?.addEventListener("submit", addHoliday);
+  document.querySelectorAll("[data-delete-holiday]").forEach((button) => button.addEventListener("click", () => deleteHoliday(button.dataset.deleteHoliday)));
+  document.querySelector("#geofence-form")?.addEventListener("submit", saveGeofenceSettings);
+  document.querySelector("#use-current-geofence")?.addEventListener("click", fillCurrentGeofence);
+  document.querySelector("#voice-toggle")?.addEventListener("click", toggleVoiceAlerts);
   document.querySelector("#leave-form")?.addEventListener("submit", submitLeave);
   document.querySelector("#correction-form")?.addEventListener("submit", submitCorrection);
+  document.querySelector("#support-message-form")?.addEventListener("submit", sendSupportMessage);
+  document.querySelectorAll("[data-support-chat]").forEach((button) => button.addEventListener("click", () => {
+    state.activeSupportChatId = button.dataset.supportChat;
+    state.supportMessages = [];
+    renderWorkspace();
+  }));
   document.querySelector("#shift-swap-form")?.addEventListener("submit", submitShiftSwap);
   document.querySelector("#emergency-contact-form")?.addEventListener("submit", saveEmergencyContact);
   document.querySelector("#incident-form")?.addEventListener("submit", submitIncident);
+  document.querySelector("#announcement-form")?.addEventListener("submit", submitAnnouncement);
+  document.querySelectorAll("[data-delete-announcement]").forEach((button) => button.addEventListener("click", () => deleteAnnouncement(button.dataset.deleteAnnouncement)));
   document.querySelectorAll("[data-review]").forEach((button) => button.addEventListener("click", () => reviewRequest(button.dataset.review)));
   document.querySelectorAll("[data-swap-accept]").forEach((button) => button.addEventListener("click", () => respondToShiftSwap(button.dataset.swapAccept, "pending")));
   document.querySelectorAll("[data-swap-decline]").forEach((button) => button.addEventListener("click", () => respondToShiftSwap(button.dataset.swapDecline, "declined")));
@@ -2144,11 +2975,8 @@ function bindPageActions() {
   document.querySelector("#enable-notifications")?.addEventListener("click", enableDeviceNotifications);
   document.querySelector("#disable-notifications")?.addEventListener("click", disableDeviceNotifications);
   document.querySelector("#install-app")?.addEventListener("click", installAttendanceApp);
+  document.querySelector("#refresh-dashboard")?.addEventListener("click", () => window.location.reload());
   document.querySelectorAll("[data-mark-read]").forEach((button) => button.addEventListener("click", () => markNotificationRead(button.dataset.markRead)));
-}
-
-function bindDeductionReviewButtons(root = document) {
-  root.querySelectorAll("[data-deduction-review]").forEach((button) => button.addEventListener("click", () => reviewDeduction(button.dataset.deductionReview)));
 }
 
 async function markNotificationRead(notificationId) {
@@ -2187,14 +3015,19 @@ async function signOutCurrentUser() {
 function filterEmployees() {
   const needle = document.querySelector("#employee-search").value.trim().toLowerCase();
   const filter = document.querySelector("#employee-status").value;
+  const departmentFilter = document.querySelector("#employee-department").value;
+  const shiftFilter = document.querySelector("#employee-shift").value;
   const items = directoryEmployees().filter((employee) => {
     const matchesFilter = filter === "all" || (filter === "active" ? employee.active : !employee.active);
     const matchesSearch = `${employee.fullName} ${employee.employeeId} ${employee.department} ${employee.designation} ${employee.email}`.toLowerCase().includes(needle);
-    return matchesFilter && matchesSearch;
+    return matchesFilter && matchesSearch
+      && (!departmentFilter || employee.department === departmentFilter)
+      && (!shiftFilter || employee.shiftId === shiftFilter);
   });
   document.querySelector("#employees-table").innerHTML = employeeDirectory(items);
   document.querySelectorAll("[data-toggle-employee]").forEach((button) => button.addEventListener("click", () => toggleEmployee(button.dataset.toggleEmployee)));
   document.querySelectorAll("[data-edit-employee]").forEach((button) => button.addEventListener("click", () => editEmployee(button.dataset.editEmployee)));
+  document.querySelectorAll("[data-id-card]").forEach((button) => button.addEventListener("click", () => printEmployeeIdCard(button.dataset.idCard)));
 }
 
 async function audit(action, targetType, targetId, details = {}) {
@@ -2321,6 +3154,7 @@ function reportAbsences(from, to, employees, records, assignments, shiftFilter) 
     }));
   const today = todayKey();
   const now = new Date();
+  const holidays = getHolidayMap(state.settings);
   const dailyCounts = new Map();
   const cursor = new Date(`${from}T12:00:00`);
   const end = new Date(`${to}T12:00:00`);
@@ -2328,7 +3162,7 @@ function reportAbsences(from, to, employees, records, assignments, shiftFilter) 
     const date = todayKey(cursor);
     const [year, month, day] = date.split("-").map(Number);
     const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    if (state.settings?.workingDays?.includes(weekday) && date <= today) {
+    if (state.settings?.workingDays?.includes(weekday) && !holidays.has(date) && date <= today) {
       for (const employee of employees) {
         if (!employee.active || employee.joiningDate > date) continue;
         const key = `${employee.id}|${date}`;
@@ -2430,8 +3264,10 @@ async function loadReport() {
       absent: absences.monthly.get(month) || 0
     }));
     const maxTrend = Math.max(1, ...trendData.flatMap((item) => [item.late, item.absent]));
-    results.innerHTML = `<div class="stat-grid report-stats"><article class="stat-card"><div class="stat-top"><span>Attendance records</span><span class="stat-icon blue">▦</span></div><strong>${reportRows.length}</strong><small>Selected date range</small></article><article class="stat-card"><div class="stat-top"><span>Late check-ins</span><span class="stat-icon orange">◷</span></div><strong>${lateCount}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Absences</span><span class="stat-icon red">!</span></div><strong>${absences.total}</strong><small>After shift deadline; approved leave excluded</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon purple">◷</span></div><strong>${formatOvertime(totalOvertime)}</strong><small>Calculated before approval</small></article></div><section class="panel"><div class="panel-heading"><div><h2>Monthly trends</h2><p>Late arrivals, absences and calculated overtime</p></div></div><div class="month-trends">${trendData.map((item) => `<article class="month-trend"><b>${dateLabel(`${item.month}-01`)}</b><span>Late ${item.late} · Absent ${item.absent} · Overtime ${formatOvertime(item.overtime)}</span><div class="trend-bars"><i class="late-trend" style="width:${item.late / maxTrend * 100}%"></i><i class="absent-trend" style="width:${item.absent / maxTrend * 100}%"></i></div></article>`).join("") || emptyState("No data for this period", "Choose a date range with attendance records.", icons.chart)}</div></section><section class="panel"><div class="panel-heading"><div><h2>Attendance details</h2><p>${dateLabel(from)} – ${dateLabel(to)} · ${reportRows.length} records</p></div></div>${attendanceTable(reportRows, null)}</section><section class="panel payroll-approval-panel"><div class="panel-heading"><div><h2>Overtime approvals</h2><p>Calculated overtime must be reviewed by an administrator or assigned department manager before it is included in approved payroll totals.</p></div></div>${overtimeApprovalTable()}</section>`;
+    results.innerHTML = `<div class="stat-grid report-stats"><article class="stat-card"><div class="stat-top"><span>Attendance records</span><span class="stat-icon blue">▦</span></div><strong>${reportRows.length}</strong><small>Selected date range</small></article><article class="stat-card"><div class="stat-top"><span>Late check-ins</span><span class="stat-icon orange">◷</span></div><strong>${lateCount}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Absences</span><span class="stat-icon red">!</span></div><strong>${absences.total}</strong><small>After shift deadline; approved leave excluded</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon purple">◷</span></div><strong>${formatOvertime(totalOvertime)}</strong><small>Calculated before approval</small></article></div><section class="panel"><div class="panel-heading"><div><h2>Monthly trends</h2><p>Late arrivals, absences and calculated overtime</p></div></div><div class="month-trends">${trendData.map((item) => `<article class="month-trend"><b>${dateLabel(`${item.month}-01`)}</b><span>Late ${item.late} · Absent ${item.absent} · Overtime ${formatOvertime(item.overtime)}</span><div class="trend-bars"><i class="late-trend" style="width:${item.late / maxTrend * 100}%"></i><i class="absent-trend" style="width:${item.absent / maxTrend * 100}%"></i></div></article>`).join("") || emptyState("No data for this period", "Choose a date range with attendance records.", icons.chart)}</div></section><section class="panel"><div class="panel-heading"><div><h2>Attendance details</h2><p>${dateLabel(from)} – ${dateLabel(to)} · ${reportRows.length} records</p></div></div>${attendanceTable(reportRows, null)}</section><section class="panel overtime-approval-panel"><div class="panel-heading"><div><h2>Overtime approvals</h2><p>Calculated overtime must be reviewed by an administrator or assigned department manager before it is marked approved.</p></div></div>${overtimeApprovalTable()}</section>`;
     results.querySelectorAll("[data-overtime-review]").forEach((button) => button.addEventListener("click", () => reviewOvertime(button)));
+    results.querySelector("#approve-all-overtime")?.addEventListener("click", approveAllOvertime);
+    refreshTilt3d(results);
   } catch (error) {
     results.innerHTML = `<div class="notice error">${escapeHtml(errorMessage(error))}</div>`;
   }
@@ -2473,45 +3309,6 @@ function hasCurrentReport() {
   const department = document.querySelector("#report-department")?.value;
   const shift = document.querySelector("#report-shift")?.value;
   return Boolean(from && to && reportFilterKey === `${from}|${to}|${department}|${shift}`);
-}
-
-function exportPayrollCsv() {
-  if (!hasCurrentReport()) {
-    showToast("Apply a report filter before exporting.", "error");
-    return;
-  }
-  const from = document.querySelector("#report-from").value;
-  const to = document.querySelector("#report-to").value;
-  const department = document.querySelector("#report-department").value;
-  const activeEmployees = state.employees.filter((employee) =>
-    employee.active && employee.joiningDate <= to && (!department || employee.department === department));
-  const employees = new Map(activeEmployees.map((employee) => [employee.id, employee]));
-  reportRows.forEach((record) => {
-    if (record.employee && (!department || record.employee.department === department)) employees.set(record.uid, record.employee);
-  });
-  const columns = [
-    "periodStart", "periodEnd", "employeeId", "fullName", "department", "designation",
-    "workedDays", "completedShifts", "calculatedOvertimeMinutes", "approvedOvertimeMinutes",
-    "approvedOvertimeHours", "pendingOvertimeMinutes", "rejectedOvertimeMinutes"
-  ];
-  const rows = [...employees.entries()].sort(([, left], [, right]) => left.fullName.localeCompare(right.fullName)).map(([uid, employee]) => {
-    const attendance = reportRows.filter((record) => record.uid === uid);
-    const workedDays = new Set(attendance.map((record) => attendanceDate(record))).size;
-    const completedShifts = attendance.filter((record) => record.checkOut).length;
-    const calculatedOvertime = attendance.reduce((sum, record) => sum + overtimeMinutes(record, employee), 0);
-    const approvedOvertime = attendance.reduce((sum, record) =>
-      sum + (record.overtimeApproval === "approved" ? overtimeMinutes(record, employee) : 0), 0);
-    const pendingOvertime = attendance.reduce((sum, record) =>
-      sum + (!record.overtimeApproval && overtimeMinutes(record, employee) ? overtimeMinutes(record, employee) : 0), 0);
-    const rejectedOvertime = attendance.reduce((sum, record) =>
-      sum + (record.overtimeApproval === "rejected" ? overtimeMinutes(record, employee) : 0), 0);
-    return [
-      from, to, employee.employeeId, employee.fullName, employee.department, employee.designation,
-      workedDays, completedShifts, calculatedOvertime, approvedOvertime,
-      (approvedOvertime / 60).toFixed(2), pendingOvertime, rejectedOvertime
-    ];
-  });
-  downloadCsv(columns, rows, `payroll-attendance-${from}-to-${to}.csv`);
 }
 
 async function submitLeave(event) {
@@ -2561,7 +3358,7 @@ async function submitCorrection(event) {
       : null);
     const requestedInMinute = values.requestedCheckIn ? minutesOfDay(values.requestedCheckIn) : currentCheckIn;
     if (values.requestedCheckOut && requestedInMinute !== null
-      && values.requestedCheckOut <= values.requestedCheckIn
+      && minutesOfDay(values.requestedCheckOut) <= requestedInMinute
       && minutesOfDay(shift?.endTime) > minutesOfDay(shift?.startTime)) {
       throw new Error("Requested check-out must be later than check-in for a non-overnight shift.");
     }
@@ -2753,6 +3550,52 @@ async function submitIncident(event) {
   }
 }
 
+async function submitAnnouncement(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const title = values.title.trim();
+  const body = values.body.trim();
+  if (title.length < 3 || !body) {
+    showToast("Enter an announcement title and message.", "error");
+    return;
+  }
+  setBusy(true);
+  try {
+    const announcement = {
+      title,
+      body,
+      createdBy: state.user.uid,
+      createdAt: serverTimestamp()
+    };
+    await addDoc(collection(db, "announcements"), announcement);
+    await audit("announcement.created", "announcement", title);
+    showToast("Announcement published.");
+    await loadWorkspace();
+    state.page = "announcements";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deleteAnnouncement(announcementId) {
+  if (!state.admin || !state.announcements.some((item) => item.id === announcementId)) return;
+  if (!window.confirm("Delete this announcement for everyone?")) return;
+  try {
+    await deleteDoc(doc(db, "announcements", announcementId));
+    await audit("announcement.deleted", "announcement", announcementId);
+    showToast("Announcement deleted.");
+    await loadWorkspace();
+    state.page = "announcements";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  }
+}
+
 async function reviewIncident(incidentId) {
   const incident = state.incidents.find((item) => item.id === incidentId);
   if (!incident || incident.status !== "open") return;
@@ -2865,6 +3708,303 @@ async function saveWorkingDays(event) {
   }
 }
 
+function autoFillSalaryAdvance() {
+  const form = document.querySelector("#salary-slip-form");
+  if (!form) return;
+  const uid = form.elements.uid.value;
+  const month = form.elements.month.value;
+  if (!uid || !month) return;
+  const totals = advancesLedgerTotals(uid, month);
+  if (totals.advance > 0) form.elements.advanceDeduction.value = totals.advance.toFixed(2);
+  if (totals.bonus > 0) form.elements.allowances.value = totals.bonus.toFixed(2);
+  if (totals.deduction > 0) form.elements.otherDeductions.value = totals.deduction.toFixed(2);
+  if (totals.advance || totals.bonus || totals.deduction) {
+    showToast(`Auto-filled from ledger: Advance ${rupee(totals.advance)}, Bonus ${rupee(totals.bonus)}.`);
+  }
+}
+
+async function saveAdvanceEntry(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const employee = state.employees.find((item) => item.id === values.uid);
+  const amount = Number(values.amount);
+  if (!employee || !Number.isFinite(amount) || amount <= 0) {
+    showToast("Select an employee and enter a valid amount.", "error");
+    return;
+  }
+  setBusy(true);
+  try {
+    await addDoc(collection(db, "advances"), {
+      uid: employee.id,
+      employeeName: employee.fullName,
+      employeeId: employee.employeeId,
+      month: values.month,
+      date: values.date,
+      type: values.type,
+      amount,
+      note: (values.note || "").trim().slice(0, 300),
+      createdBy: state.user.uid,
+      createdAt: serverTimestamp()
+    });
+    await audit("advance.created", "advance", employee.id, { month: values.month, type: values.type, amount });
+    showToast("Ledger entry saved.");
+    await loadWorkspace();
+    state.page = "salary";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deleteAdvanceEntry(advanceId) {
+  if (!state.admin || !window.confirm("Delete this ledger entry?")) return;
+  try {
+    await deleteDoc(doc(db, "advances", advanceId));
+    await audit("advance.deleted", "advance", advanceId);
+    showToast("Ledger entry deleted.");
+    await loadWorkspace();
+    state.page = "salary";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  }
+}
+
+function shareSalaryWhatsApp(slipId) {
+  const slip = state.salarySlips.find((item) => item.id === slipId);
+  if (!slip) return;
+  const text = `Aone Sharma Furniture — Salary Slip (${slip.month})\nEmployee: ${slip.employeeName} (${slip.employeeId})\nWorking days: ${slip.workingDays} | Present: ${slip.presentDays} | Half days: ${slip.halfDays || 0} | Leave: ${(slip.paidLeaveDays || 0) + (slip.unpaidLeaveDays || 0)} | Absent: ${slip.absentDays}\nEarned: ${rupee(slip.earnedSalary)} | Overtime: ${rupee(slip.overtimePay)}\nAdvance deducted: ${rupee(slip.advanceDeduction)} | Other: ${rupee(slip.otherDeductions)}\nNet Payable: ${rupee(slip.netPay)}`;
+  window.open(whatsAppUrl("", text), "_blank", "noopener,noreferrer");
+}
+
+function exportPayrollCsv() {
+  if (!state.admin) return;
+  const month = document.querySelector("#salary-slip-form [name='month']")?.value || todayKey().slice(0, 7);
+  const columns = ["month", "employeeId", "fullName", "department", "designation", "workingDays", "presentDays", "halfDays", "paidLeaveDays", "unpaidLeaveDays", "absentDays", "approvedOvertimeHours", "advanceTotal", "bonusTotal", "slipNetPay"];
+  const rows = state.employees.filter((emp) => emp.active).map((emp) => {
+    const calc = salaryCalculation(emp, month, {}, state.monthAttendance, state.leaves);
+    const ledger = advancesLedgerTotals(emp.id, month);
+    const slip = state.salarySlips.find((s) => s.uid === emp.id && s.month === month);
+    return [month, emp.employeeId, emp.fullName, emp.department, emp.designation, calc.workingDays, calc.presentDays, calc.halfDays, calc.paidLeaveDays, calc.unpaidLeaveDays, calc.absentDays, calc.overtimeHours.toFixed(2), ledger.advance, ledger.bonus, slip ? slip.netPay.toFixed(2) : ""];
+  });
+  downloadCsv(columns, rows, `payroll-summary-${month}.csv`);
+}
+
+function printEmployeeIdCard(uid) {
+  const employee = uid === state.user.uid && state.profile
+    ? state.profile
+    : state.employees.find((item) => item.id === uid);
+  if (!employee) return;
+  const contact = state.emergencyContacts.find((item) => item.id === uid) || employee.emergencyContact || null;
+  const opened = openPrintableIdCard({
+    employee,
+    shiftName: selectedShift(employee.shiftId)?.name || "Not assigned",
+    company: state.settings?.company || {},
+    emergencyContact: contact
+  });
+  if (!opened) showToast("Allow pop-ups to print the ID card.", "error");
+}
+
+async function saveCompanySettings(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const company = {
+    address: values.address.trim(),
+    phone: values.phone.trim(),
+    whatsapp: values.whatsapp.replace(/[^\d]/g, ""),
+    gst: values.gst.trim(),
+    signatory: values.signatory.trim()
+  };
+  setBusy(true);
+  try {
+    await setDoc(doc(db, "settings", "factory"), { ...state.settings, company, updatedAt: serverTimestamp() });
+    await audit("settings.company.updated", "settings", "factory");
+    state.settings = { ...state.settings, company };
+    showToast("Company details saved.");
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function addHoliday(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const name = values.name.trim();
+  if (!values.date || !name) return;
+  const existing = Array.isArray(state.settings?.holidays) ? state.settings.holidays.filter((h) => h.date !== values.date) : [];
+  const holidays = [...existing, { date: values.date, name }].sort((a, b) => a.date.localeCompare(b.date));
+  setBusy(true);
+  try {
+    await setDoc(doc(db, "settings", "factory"), { ...state.settings, holidays, updatedAt: serverTimestamp() });
+    await audit("settings.holiday.added", "settings", "factory", { date: values.date, name });
+    showToast("Holiday added.");
+    await loadWorkspace();
+    state.page = "settings";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deleteHoliday(date) {
+  if (!state.admin) return;
+  const holidays = (Array.isArray(state.settings?.holidays) ? state.settings.holidays : []).filter((h) => h.date !== date);
+  try {
+    await setDoc(doc(db, "settings", "factory"), { ...state.settings, holidays, updatedAt: serverTimestamp() });
+    await audit("settings.holiday.deleted", "settings", "factory", { date });
+    showToast("Holiday removed.");
+    await loadWorkspace();
+    state.page = "settings";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  }
+}
+
+async function saveGeofenceSettings(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const form = event.currentTarget;
+  const enabled = form.elements.enabled.checked;
+  const latitude = Number(form.elements.latitude.value);
+  const longitude = Number(form.elements.longitude.value);
+  const radiusMeters = Math.max(20, Math.min(5000, Number(form.elements.radiusMeters.value || 150)));
+  if (enabled && (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180)) {
+    showToast("Enter valid factory latitude and longitude coordinates.", "error");
+    return;
+  }
+  const geofence = {
+    enabled,
+    latitude: Number.isFinite(latitude) ? Number(latitude.toFixed(5)) : null,
+    longitude: Number.isFinite(longitude) ? Number(longitude.toFixed(5)) : null,
+    radiusMeters
+  };
+  setBusy(true);
+  try {
+    await setDoc(doc(db, "settings", "factory"), { ...state.settings, geofence, updatedAt: serverTimestamp() });
+    await audit("settings.geofence.updated", "settings", "factory", { enabled, radiusMeters });
+    state.settings = { ...state.settings, geofence };
+    showToast("Factory geofence saved.");
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function fillCurrentGeofence() {
+  if (!navigator.geolocation) {
+    showToast("Location is not supported on this device.", "error");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => {
+      const form = document.querySelector("#geofence-form");
+      if (!form) return;
+      form.elements.latitude.value = coords.latitude.toFixed(5);
+      form.elements.longitude.value = coords.longitude.toFixed(5);
+      form.elements.enabled.checked = true;
+      showToast("Current location filled. Click Save geofence to apply.");
+    },
+    () => showToast("Could not read current location. Check browser permission.", "error"),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+async function approveAllOvertime() {
+  const pending = reportRows.filter((record) =>
+    !record.id.startsWith("correction-")
+    && record.checkOut
+    && overtimeMinutes(record, record.employee) > 0
+    && !record.overtimeApproval
+    && (state.admin || (state.manager && record.uid !== state.user.uid))
+  );
+  if (!pending.length) return;
+  if (!window.confirm(`Approve all ${pending.length} pending overtime record(s)?`)) return;
+  try {
+    for (const chunk of chunks(pending, 150)) {
+      const batch = writeBatch(db);
+      for (const record of chunk) {
+        batch.update(doc(db, "attendance", record.id), {
+          overtimeApproval: "approved",
+          overtimeReviewedBy: state.user.uid,
+          overtimeReviewedAt: serverTimestamp()
+        });
+        batch.set(doc(collection(db, "auditLogs")), {
+          actorUid: state.user.uid,
+          action: "attendance.overtime.approved",
+          targetType: "attendance",
+          targetId: record.id,
+          department: state.manager ? state.profile.department : "",
+          createdAt: serverTimestamp()
+        });
+      }
+      await batch.commit();
+    }
+    showToast(`Approved ${pending.length} overtime record(s).`);
+    await loadReport();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  }
+}
+
+function toggleVoiceAlerts() {
+  state.voiceEnabled = !state.voiceEnabled;
+  localStorage.setItem("aone-voice-enabled", String(state.voiceEnabled));
+  const btn = document.querySelector("#voice-toggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(state.voiceEnabled));
+    btn.textContent = translateText(state.voiceEnabled ? "Voice alerts ON" : "Voice alerts OFF");
+  }
+  if (state.voiceEnabled) {
+    speakAttendance(state.language === "hi" ? "आवाज़ सूचना चालू हो गई है।" : "Voice alerts enabled.", state.language);
+  }
+}
+
+function startLiveShiftTimer() {
+  if (shiftTimerInterval) {
+    window.clearInterval(shiftTimerInterval);
+    shiftTimerInterval = null;
+  }
+  const host = document.querySelector("#live-shift-timer");
+  if (!host) return;
+  const checkInMs = Number(host.dataset.checkinMs);
+  const startMin = minutesOfDay(host.dataset.shiftStart);
+  const endMin = minutesOfDay(host.dataset.shiftEnd);
+  const shiftDurMs = (endMin > startMin ? endMin - startMin : endMin + 1440 - startMin) * 60_000;
+  const elapsedEl = document.querySelector("#timer-elapsed");
+  const remEl = document.querySelector("#timer-remaining");
+  const remLabelEl = document.querySelector("#timer-rem-label");
+  const progEl = document.querySelector("#timer-progress");
+  const tick = () => {
+    if (!host.isConnected) {
+      window.clearInterval(shiftTimerInterval);
+      shiftTimerInterval = null;
+      return;
+    }
+    const elapsed = Math.max(0, Date.now() - checkInMs);
+    const diff = shiftDurMs - elapsed;
+    if (elapsedEl) elapsedEl.textContent = formatDurationHms(elapsed);
+    if (remEl) remEl.textContent = formatDurationHms(Math.abs(diff));
+    if (remLabelEl) remLabelEl.textContent = diff >= 0 ? "REMAINING" : "OVERTIME ACTIVE";
+    if (progEl) {
+      progEl.style.width = `${Math.min(100, (elapsed / Math.max(1, shiftDurMs)) * 100).toFixed(1)}%`;
+      progEl.classList.toggle("is-overtime", diff < 0);
+    }
+  };
+  tick();
+  shiftTimerInterval = window.setInterval(tick, 1000);
+}
+
 function showShiftDialog(id = "") {
   const shift = selectedShift(id);
   const host = document.querySelector("#shift-dialog-root");
@@ -2918,18 +4058,25 @@ async function checkIn() {
   const workDate = factoryLocalTime(now).date;
   const attendanceRef = doc(db, "attendance", recordId);
   try {
+    const locationResult = await getOptionalCheckinLocation();
     const created = await runTransaction(db, async (transaction) => {
       const existing = await transaction.get(attendanceRef);
       if (existing.exists()) return false;
-      transaction.set(attendanceRef, {
-        uid: state.user.uid, dayYear: now.getUTCFullYear(), dayMonth: now.getUTCMonth() + 1,
-        dayOfMonth: now.getUTCDate(),
+      const localDate = factoryLocalTime(now);
+      const attendanceRecord = {
+        uid: state.user.uid, dayYear: Number(localDate.date.slice(0, 4)), dayMonth: Number(localDate.date.slice(5, 7)),
+        dayOfMonth: Number(localDate.date.slice(8, 10)),
         workDate,
         department: state.profile.department,
         shiftId: state.effectiveShiftId || state.profile.shiftId,
         checkIn: serverTimestamp(), checkOut: null, createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
-      });
+      };
+      if (locationResult.location) {
+        attendanceRecord.location = locationResult.location;
+        attendanceRecord.locationCapturedAt = serverTimestamp();
+      }
+      transaction.set(attendanceRef, attendanceRecord);
       return true;
     });
     if (!created) {
@@ -2941,7 +4088,18 @@ async function checkIn() {
     await loadWorkspace();
     renderWorkspace();
     const record = state.attendance.find((item) => attendanceDate(item) === todayKey());
-    showToast(record && isLate(record, state.profile)
+    const lateNow = record && isLate(record, state.profile);
+    if (state.voiceEnabled) {
+      speakAttendance(
+        state.language === "hi"
+          ? (lateNow ? "देर से चेक-इन दर्ज हुआ। आपका दिन शुभ हो।" : "चेक-इन सफलतापूर्वक दर्ज हो गया। आपका दिन शुभ हो।")
+          : (lateNow ? "Late check-in recorded. Have a productive shift." : "Check-in recorded successfully. Have a great shift."),
+        state.language
+      );
+    }
+    showToast(locationResult.message
+      ? `${lateNow ? "Late check-in recorded." : `Checked in${shift ? ` for ${shift.name}` : ""}.`} ${locationResult.message}`
+      : lateNow
       ? "Late check-in recorded."
       : `Checked in${shift ? ` for ${shift.name}` : ""}.`);
   } catch (error) {
@@ -2993,6 +4151,14 @@ async function checkOut() {
     await loadWorkspace();
     const completedRecord = state.attendance.find((item) => item.id === record.id);
     const overtime = overtimeMinutes(completedRecord, state.profile);
+    if (state.voiceEnabled) {
+      speakAttendance(
+        state.language === "hi"
+          ? "चेक-आउट हो गया। धन्यवाद, आपका दिन शुभ हो।"
+          : "Checked out successfully. Have a great day!",
+        state.language
+      );
+    }
     showToast(overtime
       ? `Checked out. Overtime recorded: ${formatOvertime(overtime)}.`
       : "Checked out. Have a great day!");
@@ -3011,18 +4177,20 @@ async function checkOut() {
 }
 
 function filterPersonalHistory() {
-  const month = document.querySelector("#attendance-month").value;
-  const records = state.attendance.filter((record) => attendanceDate(record).startsWith(month));
-  document.querySelector("#month-count").textContent = records.length;
-  document.querySelector("#month-late").textContent = records.filter((record) => isLate(record, state.profile)).length;
+  const monthInput = document.querySelector("#attendance-month");
+  const month = /^\d{4}-\d{2}$/.test(monthInput.value) ? monthInput.value : todayKey().slice(0, 7);
+  monthInput.value = month;
+  const summary = monthlyAttendanceSummary(state.monthAttendance, state.leaves, month, state.profile);
+  const records = summary.records;
+  document.querySelector("#month-count").textContent = summary.present;
+  document.querySelector("#month-late").textContent = summary.late;
+  document.querySelector("#month-leave").textContent = summary.leaveDays;
+  document.querySelector("#month-overtime").textContent = formatOvertime(summary.overtime);
+  document.querySelector("#personal-calendar").innerHTML = attendanceCalendar(month, records, state.profile, state.leaves);
   document.querySelector("#personal-history").innerHTML = attendanceTable(records, state.profile);
 }
 
 if (isFirebaseConfigured) {
-  let googleRedirectError = null;
-  const googleRedirectResult = getRedirectResult(auth).catch((error) => {
-    googleRedirectError = error;
-  });
   onAuthStateChanged(auth, async (user) => {
     if (state.authFlow) return;
     state.user = user;
@@ -3033,14 +4201,20 @@ if (isFirebaseConfigured) {
       leaveUpdatesUnsubscribe?.();
       leaveUpdatesUnsubscribe = null;
       leaveUpdatesListenerKey = "";
+      stopSupportListeners();
+      state.supportChats = [];
+      state.supportMessages = [];
+      state.activeSupportChatId = "";
       foregroundMessageUnsubscribe?.();
       foregroundMessageUnsubscribe = null;
       if (shiftReminderTimer) window.clearInterval(shiftReminderTimer);
       shiftReminderTimer = null;
+      if (shiftTimerInterval) window.clearInterval(shiftTimerInterval);
+      shiftTimerInterval = null;
       state.notifications = [];
       state.liveNotifications = [];
       state.notificationPushEnabled = false;
-      renderAuth(googleRedirectError ? errorMessage(googleRedirectError) : "");
+      renderAuth();
       return;
     }
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
@@ -3053,13 +4227,6 @@ if (isFirebaseConfigured) {
       }
       renderWorkspaceLoadError(error);
     }
-  });
-  googleRedirectResult.then(() => {
-    if (!googleRedirectError) return;
-    const message = errorMessage(googleRedirectError);
-    if (auth.currentUser) showToast(message, "error");
-    else if (state.authView === "signup") renderSignup(message);
-    else renderAuth(message);
   });
 }
 

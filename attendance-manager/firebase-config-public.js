@@ -7,3 +7,5 @@ globalThis.aoneFirebaseConfig = {
   appId: "1:278355218718:web:b64157181b8a2e4336390f"
 };
 globalThis.aoneFirebaseVapidKey = "";
+// Optional public WhatsApp number with country code (digits only, e.g. "919876543210") for showroom quote buttons.
+globalThis.aoneFactoryWhatsApp = "";

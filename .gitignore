@@ -1,1 +1,10 @@
 /.vscode
+.vercel
+.env
+.env.*
+node_modules/
+*-admin*.json
+*service-account*.json
+*.log
+.DS_Store
+Thumbs.db

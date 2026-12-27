@@ -1,5 +1,5 @@
 {
-  "_note": "SAMPLE ONLY. These fake records are not loaded automatically. Create them through the administrator UI; never use sample passwords or real employee data in a public repository.",
+  "_note": "SAMPLE ONLY. These fake records are not loaded automatically. Employees self-register from the sign-in screen; never use real employee data or credentials in a public repository.",
   "shifts": [
     {
       "id": "day",
@@ -20,23 +20,25 @@
       "halfDayHours": 4
     }
   ],
-  "employeeInvitations": [
+  "sampleUsers": [
     {
       "email": "alex.sample@example.invalid",
-      "employeeId": "SAMPLE-001",
+      "employeeId": "EMP-SAMPLE01",
       "fullName": "Alex Sample",
       "department": "Assembly",
       "designation": "Line Operator",
+      "role": "employee",
       "shiftId": "day",
       "joiningDate": "2026-01-05",
       "active": true
     },
     {
       "email": "jamie.sample@example.invalid",
-      "employeeId": "SAMPLE-002",
+      "employeeId": "EMP-SAMPLE02",
       "fullName": "Jamie Sample",
       "department": "Quality",
       "designation": "Quality Inspector",
+      "role": "manager",
       "shiftId": "evening",
       "joiningDate": "2026-02-02",
       "active": true
@@ -44,7 +46,21 @@
   ],
   "factorySettings": {
     "workingDays": [1, 2, 3, 4, 5, 6],
-    "attendanceMode": "standard",
-    "station": null
+    "holidays": [
+      { "date": "2026-08-15", "name": "Independence Day" }
+    ],
+    "geofence": {
+      "enabled": false,
+      "latitude": null,
+      "longitude": null,
+      "radiusMeters": 150
+    },
+    "company": {
+      "address": "Sample Industrial Area",
+      "phone": "",
+      "whatsapp": "",
+      "gst": "",
+      "signatory": "Proprietor"
+    }
   }
 }
