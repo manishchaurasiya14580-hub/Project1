@@ -34,7 +34,8 @@ import {
   mountAuthScene,
   mountHeroShowcase,
   setAmbientTheme,
-  setAuthChairFinish,
+  setAuthCameraView,
+  setAuthRoomFinish,
   unmountAuthScene,
   unmountHeroShowcase
 } from "./scene3d.js";
@@ -73,7 +74,8 @@ const state = {
   language: localStorage.getItem(LANGUAGE_KEY) === "hi" ? "hi" : "en",
   theme: localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light",
   voiceEnabled: localStorage.getItem("aone-voice-enabled") !== "false",
-  chairFinish: "teal",
+  roomFinish: "teal",
+  roomCameraView: "suite",
   authView: "login", authMessage: "", authSuccess: false, phoneNumber: "+91 ", phoneCode: "",
   emailAddress: "", employeeProfileName: ""
 };
@@ -136,24 +138,49 @@ try {
 
 let shiftTimerInterval = null;
 
-function chairFinishSwatches() {
-  const presets = [
-    ["teal", "Teal Velvet", "#1b7e88"],
-    ["ivory", "Ivory Linen", "#e4ddd0"],
-    ["brass", "Royal Brass", "#c99a4a"],
-    ["walnut", "Dark Walnut", "#61361f"]
+function showroomControls() {
+  const views = [
+    ["suite", "Suite View"],
+    ["bedroom", "Bedroom"],
+    ["kitchen", "Kitchen & Almirah"]
   ];
-  return `<div class="showroom-swatches" role="group" aria-label="3D Chair Finish">
-    ${presets.map(([key, label, swatch]) => `<button type="button" class="swatch-btn ${state.chairFinish === key ? "active" : ""}" data-chair-finish="${key}" aria-pressed="${state.chairFinish === key}"><i style="background:${swatch}"></i><span>${label}</span></button>`).join("")}
+  const presets = [
+    ["teal", "Teal Suite", "#1b7e88"],
+    ["ivory", "Ivory Luxe", "#e4ddd0"],
+    ["brass", "Royal Brass", "#c99a4a"],
+    ["walnut", "Walnut Heritage", "#61361f"]
+  ];
+  return `<div class="showroom-controls">
+    <div class="showroom-cam-pills" role="group" aria-label="3D Room Camera Angle">
+      ${views.map(([key, label]) => `<button type="button" class="cam-btn ${state.roomCameraView === key ? "active" : ""}" data-cam-view="${key}" aria-pressed="${state.roomCameraView === key}">${label}</button>`).join("")}
+    </div>
+    <div class="showroom-swatches" role="group" aria-label="3D Room Finish">
+      ${presets.map(([key, label, swatch]) => `<button type="button" class="swatch-btn ${state.roomFinish === key ? "active" : ""}" data-room-finish="${key}" aria-pressed="${state.roomFinish === key}"><i style="background:${swatch}"></i><span>${label}</span></button>`).join("")}
+    </div>
   </div>`;
 }
 
 function bindShowcaseInteractions(root = document) {
-  root.querySelectorAll("[data-chair-finish]").forEach((btn) => {
+  root.querySelectorAll("[data-cam-view]").forEach((btn) => {
+    if (btn.dataset.camBound) return;
+    btn.dataset.camBound = "1";
     btn.addEventListener("click", () => {
-      state.chairFinish = btn.dataset.chairFinish;
-      setAuthChairFinish(state.chairFinish);
-      root.querySelectorAll("[data-chair-finish]").forEach((other) => {
+      state.roomCameraView = btn.dataset.camView;
+      setAuthCameraView(state.roomCameraView);
+      root.querySelectorAll("[data-cam-view]").forEach((other) => {
+        const active = other === btn;
+        other.classList.toggle("active", active);
+        other.setAttribute("aria-pressed", String(active));
+      });
+    });
+  });
+  root.querySelectorAll("[data-room-finish]").forEach((btn) => {
+    if (btn.dataset.finishBound) return;
+    btn.dataset.finishBound = "1";
+    btn.addEventListener("click", () => {
+      state.roomFinish = btn.dataset.roomFinish;
+      setAuthRoomFinish(state.roomFinish);
+      root.querySelectorAll("[data-room-finish]").forEach((other) => {
         const active = other === btn;
         other.classList.toggle("active", active);
         other.setAttribute("aria-pressed", String(active));
@@ -204,8 +231,8 @@ function enhanceAuth3d() {
     shiftTimerInterval = null;
   }
   const aside = document.querySelector(".auth-aside");
-  if (aside && !aside.querySelector(".showroom-swatches")) {
-    aside.insertAdjacentHTML("beforeend", chairFinishSwatches());
+  if (aside && !aside.querySelector(".showroom-controls")) {
+    aside.insertAdjacentHTML("beforeend", showroomControls());
   }
   mountAuthScene(aside);
   bindShowcaseInteractions(appRoot);
@@ -738,8 +765,15 @@ const hindiTranslations = {
   "IST Sync": "IST समय सिंक",
   "Encrypted": "सुरक्षित एन्क्रिप्टेड",
   "GPS Ready": "GPS तैयार",
-  "3D SIGNATURE CRAFT": "3D सिग्नेचर क्राफ्ट",
-  "Solid Teak · Walnut · Brass": "सॉलिड सागवान · वॉलनट · ब्रास",
+  "3D ROOM STUDIO": "3D रूम स्टूडियो",
+  "Kitchen · Bed · Almirah": "किचन · बेड · अलमारी",
+  "Suite View": "पूरा रूम व्यू",
+  "Bedroom": "बेडरूम",
+  "Kitchen & Almirah": "किचन और अलमारी",
+  "Teal Suite": "टील सुइट",
+  "Ivory Luxe": "आइवरी लक्स",
+  "Royal Brass": "रॉयल ब्रास",
+  "Walnut Heritage": "वॉलनट हेरिटेज",
   "ALL FURNITURE & HOME SERVICE": "सभी फर्नीचर और होम सर्विस",
   "Custom Furniture & On-Site Home Service": "कस्टम फर्नीचर और घर पर जाकर सेवा",
   "Modular kitchens built in your room, custom beds, bedside tables, almirahs, and doorstep home visits.": "आपके कमरे में जाकर मॉड्यूलर किचन, बेड, बेडसाइड टेबल, अलमारी और होम विज़िट की संपूर्ण सेवा।",
@@ -1239,7 +1273,7 @@ function renderAuth(message = "") {
         <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
         <div class="showroom-float-badge" aria-hidden="true">
           <span class="float-badge-dot"></span>
-          <div><b>3D SIGNATURE CRAFT</b><small>Solid Teak · Walnut · Brass</small></div>
+          <div><b>3D ROOM STUDIO</b><small>Kitchen · Bed · Almirah</small></div>
         </div>
         <p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p>
         <span>ATTENDANCE MANAGEMENT · 01</span>
@@ -1285,7 +1319,7 @@ function renderPasswordReset(message = "", success = false) {
         <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
         <div class="showroom-float-badge" aria-hidden="true">
           <span class="float-badge-dot"></span>
-          <div><b>3D SIGNATURE CRAFT</b><small>Solid Teak · Walnut · Brass</small></div>
+          <div><b>3D ROOM STUDIO</b><small>Kitchen · Bed · Almirah</small></div>
         </div>
         <p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p>
         <span>ATTENDANCE MANAGEMENT · 01</span>
@@ -1360,7 +1394,7 @@ function renderSignup(message = "") {
         <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
         <div class="showroom-float-badge" aria-hidden="true">
           <span class="float-badge-dot"></span>
-          <div><b>3D SIGNATURE CRAFT</b><small>Solid Teak · Walnut · Brass</small></div>
+          <div><b>3D ROOM STUDIO</b><small>Kitchen · Bed · Almirah</small></div>
         </div>
         <p>Check in.<br>Stay informed.<br><b>Get home on time.</b></p>
         <span>EMPLOYEE PORTAL · 02</span>

@@ -492,48 +492,88 @@ const MATERIALS = {
   tealGlow: { color: [0.20, 0.80, 0.74], shininess: 68, specular: 0.82, metal: 0.45, emissive: 0.28 },
   ivory: { color: [0.90, 0.88, 0.84], shininess: 16, specular: 0.2, metal: 0.04 },
   plinth: { color: [0.10, 0.19, 0.22], shininess: 52, specular: 0.55, metal: 0.25 },
-  glassTeal: { color: [0.18, 0.66, 0.68], shininess: 96, specular: 0.92, metal: 0.55, alpha: 0.34 },
-  glassAmber: { color: [0.85, 0.64, 0.36], shininess: 92, specular: 0.88, metal: 0.65, alpha: 0.28 }
+  plinthDeep: { color: [0.06, 0.12, 0.14], shininess: 46, specular: 0.48, metal: 0.30 },
+  travertine: { color: [0.85, 0.81, 0.74], shininess: 24, specular: 0.24, metal: 0.04 },
+  quartz: { color: [0.94, 0.93, 0.90], shininess: 68, specular: 0.58, metal: 0.10 },
+  wallPlaster: { color: [0.12, 0.24, 0.27], shininess: 14, specular: 0.12, metal: 0.03 },
+  wallInnerTrim: { color: [0.17, 0.32, 0.36], shininess: 18, specular: 0.16, metal: 0.05 },
+  lampGlow: { color: [1.0, 0.89, 0.66], shininess: 20, specular: 0.2, metal: 0.0, emissive: 0.68 },
+  ledWarm: { color: [0.99, 0.85, 0.58], shininess: 16, specular: 0.2, metal: 0.0, emissive: 0.82 },
+  sinkDark: { color: [0.14, 0.18, 0.20], shininess: 72, specular: 0.78, metal: 0.75 },
+  foliage: { color: [0.16, 0.46, 0.36], shininess: 18, specular: 0.2, metal: 0.02 },
+  foliageLight: { color: [0.22, 0.58, 0.44], shininess: 18, specular: 0.22, metal: 0.02 },
+  glassTeal: { color: [0.18, 0.66, 0.68], shininess: 96, specular: 0.92, metal: 0.55, alpha: 0.30 },
+  glassAmber: { color: [0.85, 0.64, 0.36], shininess: 92, specular: 0.88, metal: 0.65, alpha: 0.24 },
+  glassCabinet: { color: [0.76, 0.90, 0.90], shininess: 96, specular: 0.95, metal: 0.45, alpha: 0.22 }
 };
 
-// Interactive finish presets for the 3D showroom armchair
-export const CHAIR_FINISHES = {
+// Interactive finish presets for the 3D luxury room & modular suite diorama
+export const ROOM_FINISHES = {
   teal: {
-    cushion: { color: [0.11, 0.47, 0.51], shininess: 14, specular: 0.16, metal: 0.02 },
-    piping: MATERIALS.ivory,
-    frame: MATERIALS.teak,
-    legs: MATERIALS.walnutDark,
-    accent: MATERIALS.brass
+    fabric: { color: [0.11, 0.47, 0.51], shininess: 14, specular: 0.16, metal: 0.02 },
+    cabinet: { color: [0.12, 0.39, 0.43], shininess: 30, specular: 0.30, metal: 0.08 },
+    rug: { color: [0.72, 0.75, 0.73], shininess: 8, specular: 0.08, metal: 0.01 },
+    wood: MATERIALS.teak,
+    woodDark: MATERIALS.walnutDark,
+    wall: { color: [0.12, 0.25, 0.28], shininess: 14, specular: 0.12, metal: 0.03 },
+    accent: MATERIALS.brass,
+    piping: MATERIALS.ivory
   },
   ivory: {
-    cushion: { color: [0.89, 0.86, 0.79], shininess: 12, specular: 0.14, metal: 0.02 },
-    piping: { color: [0.76, 0.58, 0.34], shininess: 48, specular: 0.55, metal: 0.55 },
-    frame: { color: [0.50, 0.36, 0.23], shininess: 28, specular: 0.32, metal: 0.06, wood: 0.86 },
-    legs: { color: [0.29, 0.20, 0.13], shininess: 22, specular: 0.26, metal: 0.05, wood: 0.80 },
-    accent: MATERIALS.brass
+    fabric: { color: [0.84, 0.79, 0.71], shininess: 12, specular: 0.14, metal: 0.02 },
+    cabinet: { color: [0.88, 0.84, 0.76], shininess: 28, specular: 0.28, metal: 0.06 },
+    rug: { color: [0.64, 0.58, 0.50], shininess: 8, specular: 0.08, metal: 0.01 },
+    wood: { color: [0.56, 0.40, 0.25], shininess: 28, specular: 0.32, metal: 0.06, wood: 0.86 },
+    woodDark: { color: [0.33, 0.22, 0.14], shininess: 22, specular: 0.26, metal: 0.05, wood: 0.82 },
+    wall: { color: [0.22, 0.26, 0.26], shininess: 14, specular: 0.12, metal: 0.03 },
+    accent: MATERIALS.brass,
+    piping: { color: [0.78, 0.60, 0.36], shininess: 48, specular: 0.55, metal: 0.55 }
   },
   brass: {
-    cushion: { color: [0.14, 0.25, 0.30], shininess: 18, specular: 0.22, metal: 0.05 },
-    piping: { color: [0.92, 0.74, 0.40], shininess: 96, specular: 0.98, metal: 0.95, emissive: 0.08 },
-    frame: { color: [0.34, 0.21, 0.13], shininess: 32, specular: 0.38, metal: 0.08, wood: 0.85 },
-    legs: MATERIALS.walnutDark,
-    accent: { color: [0.93, 0.75, 0.41], shininess: 98, specular: 1.0, metal: 0.96, emissive: 0.09 }
+    fabric: { color: [0.14, 0.24, 0.29], shininess: 18, specular: 0.22, metal: 0.05 },
+    cabinet: { color: [0.11, 0.20, 0.25], shininess: 36, specular: 0.42, metal: 0.18 },
+    rug: { color: [0.46, 0.42, 0.35], shininess: 8, specular: 0.08, metal: 0.01 },
+    wood: { color: [0.38, 0.23, 0.13], shininess: 34, specular: 0.40, metal: 0.08, wood: 0.86 },
+    woodDark: MATERIALS.walnutDark,
+    wall: { color: [0.09, 0.16, 0.20], shininess: 16, specular: 0.14, metal: 0.04 },
+    accent: { color: [0.94, 0.76, 0.42], shininess: 98, specular: 1.0, metal: 0.96, emissive: 0.10 },
+    piping: { color: [0.92, 0.74, 0.40], shininess: 96, specular: 0.98, metal: 0.95, emissive: 0.08 }
   },
   walnut: {
-    cushion: { color: [0.46, 0.24, 0.14], shininess: 40, specular: 0.46, metal: 0.08 },
-    piping: { color: [0.74, 0.50, 0.28], shininess: 52, specular: 0.56, metal: 0.22 },
-    frame: { color: [0.25, 0.14, 0.09], shininess: 28, specular: 0.36, metal: 0.06, wood: 0.88 },
-    legs: { color: [0.16, 0.09, 0.06], shininess: 24, specular: 0.28, metal: 0.05, wood: 0.82 },
-    accent: { color: [0.76, 0.55, 0.28], shininess: 76, specular: 0.82, metal: 0.86, emissive: 0.04 }
+    fabric: { color: [0.48, 0.26, 0.15], shininess: 22, specular: 0.26, metal: 0.04 },
+    cabinet: { color: [0.34, 0.19, 0.11], shininess: 30, specular: 0.36, metal: 0.06, wood: 0.88 },
+    rug: { color: [0.76, 0.70, 0.62], shininess: 8, specular: 0.08, metal: 0.01 },
+    wood: { color: [0.48, 0.28, 0.16], shininess: 28, specular: 0.36, metal: 0.06, wood: 0.88 },
+    woodDark: { color: [0.19, 0.11, 0.07], shininess: 24, specular: 0.28, metal: 0.05, wood: 0.82 },
+    wall: { color: [0.18, 0.15, 0.13], shininess: 14, specular: 0.12, metal: 0.03 },
+    accent: { color: [0.80, 0.58, 0.30], shininess: 78, specular: 0.84, metal: 0.88, emissive: 0.05 },
+    piping: { color: [0.84, 0.68, 0.46], shininess: 46, specular: 0.48, metal: 0.20 }
   }
 };
 
-let currentChairFinish = "teal";
+export const ROOM_CAMERA_VIEWS = {
+  suite: { yaw: -0.58, pitch: 0.34, dist: 7.55, focus: [0.0, -0.02, 0.0] },
+  bedroom: { yaw: -0.26, pitch: 0.28, dist: 5.85, focus: [-0.52, -0.05, -0.45] },
+  kitchen: { yaw: -0.96, pitch: 0.36, dist: 5.95, focus: [0.95, -0.02, -0.18] }
+};
+
+let currentRoomFinish = "teal";
+let currentCameraView = "suite";
+
+export function setAuthRoomFinish(finishKey) {
+  if (!ROOM_FINISHES[finishKey]) return;
+  currentRoomFinish = finishKey;
+  activeScenes.get("auth")?.triggerRender?.();
+}
 
 export function setAuthChairFinish(finishKey) {
-  if (!CHAIR_FINISHES[finishKey]) return;
-  currentChairFinish = finishKey;
-  activeScenes.get("auth")?.triggerRender?.();
+  setAuthRoomFinish(finishKey);
+}
+
+export function setAuthCameraView(viewKey) {
+  if (!ROOM_CAMERA_VIEWS[viewKey]) return;
+  currentCameraView = viewKey;
+  activeScenes.get("auth")?.applyCameraView?.(viewKey);
 }
 
 // Track active scenes for clean teardown
@@ -546,7 +586,7 @@ function stopScene(key) {
   activeScenes.delete(key);
 }
 
-// 1. Auth Showroom: Interactive 3D Architectural Furniture Chair + Floating Craft Studio
+// 1. Auth Showroom: Interactive 3D Floating Isometric Luxury Room & Modular Suite Diorama
 export function mountAuthScene(container) {
   stopScene("auth");
   if (!container) return;
@@ -570,34 +610,40 @@ export function mountAuthScene(container) {
   const { gl, upload, drawMesh, vpMat } = renderer;
   const meshes = {
     box: upload(createBox(1, 1, 1)),
-    cyl: upload(createCylinder(0.5, 0.5, 1, 30)),
-    taperLeg: upload(createCylinder(0.055, 0.036, 1.0, 18)),
-    plinth: upload(createCylinder(1.62, 1.72, 0.14, 48)),
-    plinthRim: upload(createTorus(1.63, 0.022, 14, 64)),
-    orbitOuter: upload(createTorus(2.22, 0.018, 12, 72)),
-    orbitInner: upload(createTorus(1.88, 0.014, 12, 64)),
+    cyl: upload(createCylinder(0.5, 0.5, 1, 28)),
+    shade: upload(createCylinder(0.06, 0.11, 0.15, 22)),
+    orbitOuter: upload(createTorus(2.85, 0.018, 12, 80)),
+    orbitInner: upload(createTorus(2.42, 0.013, 12, 72)),
+    pendantRing: upload(createTorus(0.46, 0.018, 10, 44)),
     mote: upload(createOctahedron())
   };
 
-  // Precompute architectural floating motes
+  // Precompute architectural floating motes orbiting outside the suite
   const motes = Array.from({ length: 18 }, (_, i) => {
     const angle = (i / 18) * Math.PI * 2;
-    const radius = 1.95 + (i % 4) * 0.38;
-    const y = -0.8 + ((i * 37) % 100) / 38;
-    const size = 0.028 + (i % 3) * 0.014;
-    return { angle, radius, y, size, speed: 0.25 + (i % 5) * 0.08, brass: i % 2 === 0 };
+    const radius = 2.48 + (i % 4) * 0.34;
+    const y = -0.65 + ((i * 37) % 100) / 42;
+    const size = 0.028 + (i % 3) * 0.013;
+    return { angle, radius, y, size, speed: 0.22 + (i % 5) * 0.07, brass: i % 2 === 0 };
   });
 
   const lighting = {
     key: [1.0, 0.94, 0.84],
-    fill: [0.52, 0.78, 0.80],
-    rim: [0.28, 0.88, 0.82]
+    fill: [0.54, 0.80, 0.82],
+    rim: [0.30, 0.90, 0.84]
   };
 
-  let targetYaw = 0.52;
-  let targetPitch = 0.18;
-  let currentYaw = 0.52;
-  let currentPitch = 0.18;
+  const initialView = ROOM_CAMERA_VIEWS[currentCameraView] || ROOM_CAMERA_VIEWS.suite;
+  let baseYaw = initialView.yaw;
+  let basePitch = initialView.pitch;
+  let targetYaw = initialView.yaw;
+  let targetPitch = initialView.pitch;
+  let targetDist = initialView.dist;
+  let targetFocus = [...initialView.focus];
+  let currentYaw = initialView.yaw;
+  let currentPitch = initialView.pitch;
+  let currentDist = initialView.dist;
+  let currentFocus = [...initialView.focus];
   let pointerDragging = false;
   let lastX = 0;
   let lastY = 0;
@@ -605,21 +651,41 @@ export function mountAuthScene(container) {
   let disposed = false;
   const startTime = performance.now();
 
+  const applyCameraView = (viewKey) => {
+    const view = ROOM_CAMERA_VIEWS[viewKey] || ROOM_CAMERA_VIEWS.suite;
+    baseYaw = view.yaw;
+    basePitch = view.pitch;
+    targetYaw = view.yaw;
+    targetPitch = view.pitch;
+    targetDist = view.dist;
+    targetFocus = [...view.focus];
+    if (prefersReducedMotion() && !disposed) {
+      currentYaw = targetYaw;
+      currentPitch = targetPitch;
+      currentDist = targetDist;
+      currentFocus = [...targetFocus];
+      renderFrame(performance.now());
+    }
+  };
+
   const onPointerMove = (e) => {
     if (pointerDragging) {
       targetYaw += (e.clientX - lastX) * 0.008;
-      targetPitch = Math.max(-0.22, Math.min(0.55, targetPitch + (e.clientY - lastY) * 0.005));
+      targetPitch = Math.max(0.06, Math.min(0.72, targetPitch + (e.clientY - lastY) * 0.005));
+      baseYaw = targetYaw;
+      basePitch = targetPitch;
       lastX = e.clientX;
       lastY = e.clientY;
     } else {
       const rect = container.getBoundingClientRect();
       const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-      targetYaw = 0.52 + nx * 0.42;
-      targetPitch = 0.18 - ny * 0.14;
+      targetYaw = baseYaw + nx * 0.24;
+      targetPitch = Math.max(0.08, Math.min(0.68, basePitch - ny * 0.10));
     }
   };
   const onPointerDown = (e) => {
+    if (e.target?.closest?.("button, a, input, select")) return;
     pointerDragging = true;
     lastX = e.clientX;
     lastY = e.clientY;
@@ -638,103 +704,212 @@ export function mountAuthScene(container) {
     if (!document.hidden || !rafId) {
       const aspect = renderer.resize();
       const t = (now - startTime) * 0.001;
-      const idleSpin = prefersReducedMotion() ? 0 : t * 0.24;
+      // Gentle breathing sway keeps the cutaway interior facing the viewer
+      const idleSway = (prefersReducedMotion() || pointerDragging) ? 0 : Math.sin(t * 0.32) * 0.12;
 
-      currentYaw += (targetYaw + (pointerDragging ? 0 : idleSpin) - currentYaw) * 0.055;
-      currentPitch += (targetPitch - currentPitch) * 0.06;
+      currentYaw += (targetYaw + idleSway - currentYaw) * 0.06;
+      currentPitch += (targetPitch - currentPitch) * 0.065;
+      currentDist += (targetDist - currentDist) * 0.065;
+      currentFocus[0] += (targetFocus[0] - currentFocus[0]) * 0.065;
+      currentFocus[1] += (targetFocus[1] - currentFocus[1]) * 0.065;
+      currentFocus[2] += (targetFocus[2] - currentFocus[2]) * 0.065;
 
+      gl.depthMask(true);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.depthMask(false);
 
       const isWideShort = aspect > 1.15;
-      const camDist = isWideShort ? 6.8 : 7.0;
+      const distScale = isWideShort ? 0.96 : Math.max(1.0, Math.min(1.42, 1.18 / Math.max(0.68, aspect)));
+      const camDist = currentDist * distScale;
+      const cy = Math.cos(currentYaw), sy = Math.sin(currentYaw);
+      const focusWorldX = cy * currentFocus[0] + sy * currentFocus[2];
+      const focusWorldZ = -sy * currentFocus[0] + cy * currentFocus[2];
+      const baseLiftY = isWideShort ? 0.06 : 0.30;
       const cameraPos = [
-        0,
-        (isWideShort ? 1.18 : 1.55) + Math.sin(currentPitch) * 1.9,
-        camDist
+        focusWorldX * 0.85,
+        (isWideShort ? 1.38 : 1.75) + Math.sin(currentPitch) * 2.55,
+        camDist + focusWorldZ * 0.45
       ];
-      mat4.perspective(projMat, 0.62, aspect, 0.1, 40);
-      mat4.lookAt(viewMat, cameraPos, [0, isWideShort ? 0.08 : -0.35, 0], [0, 1, 0]);
+      mat4.perspective(projMat, 0.56, aspect, 0.1, 48);
+      mat4.lookAt(viewMat, cameraPos, [focusWorldX * 0.85, baseLiftY + currentFocus[1], focusWorldZ * 0.45], [0, 1, 0]);
       mat4.multiply(vpMat, projMat, viewMat);
 
-      const bob = prefersReducedMotion() ? 0 : Math.sin(t * 1.15) * 0.045;
-      const studioRoot = mat4.fromTRS([0, isWideShort ? 0.10 : 0.48, 0], [currentPitch * 0.25, currentYaw, 0], [1, 1, 1]);
+      const bob = prefersReducedMotion() ? 0 : Math.sin(t * 1.05) * 0.036;
+      const suite = mat4.fromTRS([0, baseLiftY + bob, 0], [0, currentYaw, 0], [1, 1, 1]);
+      const finish = ROOM_FINISHES[currentRoomFinish] || ROOM_FINISHES.teal;
+      const FLOOR_Y = -0.58;
 
-      // Architectural circular studio plinth
-      drawMesh(meshes.plinth, addLocalTransform(studioRoot, [0, -0.82, 0], [0, 0, 0], [1, 1, 1]), MATERIALS.plinth, cameraPos, lighting);
-      drawMesh(meshes.plinthRim, addLocalTransform(studioRoot, [0, -0.74, 0], [0, 0, 0], [1, 1, 1]), MATERIALS.brass, cameraPos, lighting);
-      drawMesh(meshes.plinthRim, addLocalTransform(studioRoot, [0, -0.88, 0], [0, 0, 0], [1.055, 1, 1.055]), MATERIALS.tealGlow, cameraPos, lighting);
+      // ---------- Stepped Architectural Plinth & Glowing Rim ----------
+      drawMesh(meshes.box, addLocalTransform(suite, [0, -0.64, 0], [0, 0, 0], [3.56, 0.12, 2.96]), MATERIALS.travertine, cameraPos, lighting);
+      // Warm walnut floor border trim
+      drawMesh(meshes.box, addLocalTransform(suite, [0, FLOOR_Y + 0.008, 1.44], [0, 0, 0], [3.56, 0.016, 0.08]), finish.woodDark, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.74, FLOOR_Y + 0.008, 0], [0, 0, 0], [0.08, 0.016, 2.96]), finish.woodDark, cameraPos, lighting);
+      // Brass reveal + stepped obsidian base + teal LED strip
+      drawMesh(meshes.box, addLocalTransform(suite, [0, -0.715, 0], [0, 0, 0], [3.68, 0.035, 3.08]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [0, -0.80, 0], [0, 0, 0], [3.62, 0.14, 3.02]), MATERIALS.plinth, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [0, -0.90, 0], [0, 0, 0], [3.80, 0.09, 3.20]), MATERIALS.plinthDeep, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [0, -0.955, 0], [0, 0, 0], [3.70, 0.025, 3.10]), MATERIALS.tealGlow, cameraPos, lighting);
 
-      // Centerpiece: Sculpted Mid-Century Modern Lounge Chair (Aone Signature Craft)
-      const finish = CHAIR_FINISHES[currentChairFinish] || CHAIR_FINISHES.teal;
-      const chair = addLocalTransform(studioRoot, [0, 0.02 + bob, 0], [0, 0.2, 0], [1.08, 1.08, 1.08]);
+      // ---------- Cutaway Back Wall & Left Wall with Brass Cornice & Cove LED ----------
+      drawMesh(meshes.box, addLocalTransform(suite, [0, 0.23, -1.42], [0, 0, 0], [3.56, 1.62, 0.12]), finish.wall, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.72, 0.23, 0], [0, 0, 0], [0.12, 1.62, 2.96]), finish.wall, cameraPos, lighting);
+      // Wall baseboards
+      drawMesh(meshes.box, addLocalTransform(suite, [0, FLOOR_Y + 0.045, -1.35], [0, 0, 0], [3.44, 0.09, 0.035]), finish.woodDark, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.65, FLOOR_Y + 0.045, 0], [0, 0, 0], [0.035, 0.09, 2.84]), finish.woodDark, cameraPos, lighting);
+      // Brushed brass cornice caps
+      drawMesh(meshes.box, addLocalTransform(suite, [0, 1.06, -1.42], [0, 0, 0], [3.62, 0.048, 0.16]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.72, 1.06, 0], [0, 0, 0], [0.16, 0.048, 3.00]), finish.accent, cameraPos, lighting);
+      // Warm indirect ceiling-wash cove LED strips
+      drawMesh(meshes.box, addLocalTransform(suite, [0, 0.99, -1.35], [0, 0, 0], [3.38, 0.024, 0.028]), MATERIALS.ledWarm, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.65, 0.99, 0], [0, 0, 0], [0.028, 0.024, 2.78]), MATERIALS.ledWarm, cameraPos, lighting);
 
-      // 4 tapered walnut legs splayed outward
-      const legConfigs = [
-        [-0.50, -0.34, 0.44, 0.12, 0, 0.10],
-        [0.50, -0.34, 0.44, 0.12, 0, -0.10],
-        [-0.48, -0.34, -0.44, -0.16, 0, 0.10],
-        [0.48, -0.34, -0.44, -0.16, 0, -0.10]
-      ];
-      for (const [lx, ly, lz, rx, ry, rz] of legConfigs) {
-        drawMesh(meshes.taperLeg, addLocalTransform(chair, [lx, ly, lz], [rx, ry, rz], [1, 0.88, 1]), finish.legs, cameraPos, lighting);
-        // Brass foot ferrules
-        drawMesh(meshes.taperLeg, addLocalTransform(chair, [lx * 1.07, ly - 0.34, lz * 1.09], [rx, ry, rz], [0.85, 0.22, 0.85]), finish.accent, cameraPos, lighting);
+      // ---------- Fluted Walnut Accent Slats behind Bedroom Zone ----------
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, 0.22, -1.35], [0, 0, 0], [1.62, 1.48, 0.025]), finish.woodDark, cameraPos, lighting);
+      for (let i = 0; i < 9; i++) {
+        const sx = -1.16 + i * 0.18;
+        drawMesh(meshes.box, addLocalTransform(suite, [sx, 0.22, -1.32], [0, 0, 0], [0.075, 1.46, 0.042]), finish.wood, cameraPos, lighting);
       }
 
-      // Cross stretchers in warm walnut + center brass joinery rod
-      drawMesh(meshes.box, addLocalTransform(chair, [0, -0.38, 0.02], [0, 0, 0], [0.98, 0.055, 0.065]), finish.frame, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(chair, [-0.49, -0.38, 0], [0, 0, 0], [0.055, 0.055, 0.86]), finish.frame, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(chair, [0.49, -0.38, 0], [0, 0, 0], [0.055, 0.055, 0.86]), finish.frame, cameraPos, lighting);
-      drawMesh(meshes.cyl, addLocalTransform(chair, [0, -0.38, 0.02], [0, 0, Math.PI / 2], [0.085, 0.26, 0.085]), finish.accent, cameraPos, lighting);
+      // ---------- BEDROOM ZONE: Area Rug, Custom King Bed & Floating Bedside Tables ----------
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 0.012, -0.58], [0, 0, 0], [1.80, 0.024, 1.46]), finish.rug, cameraPos, lighting);
+      // Rug brass border accent strip on front edge
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 0.025, 0.10], [0, 0, 0], [1.68, 0.008, 0.05]), finish.accent, cameraPos, lighting);
 
-      // Sculpted teak seat apron frame
-      drawMesh(meshes.box, addLocalTransform(chair, [0, 0.05, 0.02], [-0.05, 0, 0], [1.22, 0.095, 1.06]), finish.frame, cameraPos, lighting);
-
-      // Plush upholstered seat cushion + piping slab
-      drawMesh(meshes.box, addLocalTransform(chair, [0, 0.16, 0.04], [-0.05, 0, 0], [1.08, 0.15, 0.96]), finish.cushion, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(chair, [0, 0.245, 0.04], [-0.05, 0, 0], [1.02, 0.025, 0.90]), finish.piping, cameraPos, lighting);
-
-      // Swept sculpted wooden armrests & vertical supports
-      for (const side of [-1, 1]) {
-        drawMesh(meshes.box, addLocalTransform(chair, [side * 0.62, 0.30, 0.34], [0.06, 0, 0], [0.08, 0.44, 0.09]), finish.legs, cameraPos, lighting);
-        drawMesh(meshes.box, addLocalTransform(chair, [side * 0.62, 0.53, -0.02], [-0.03, 0, 0], [0.115, 0.072, 0.96]), finish.frame, cameraPos, lighting);
-        // Brass armrest inlay pins
-        drawMesh(meshes.cyl, addLocalTransform(chair, [side * 0.62, 0.57, 0.34], [0, 0, 0], [0.05, 0.015, 0.05]), finish.accent, cameraPos, lighting);
-        // Reclined backrest side rails
-        drawMesh(meshes.box, addLocalTransform(chair, [side * 0.56, 0.58, -0.45], [-0.24, 0, 0], [0.082, 1.06, 0.09]), finish.legs, cameraPos, lighting);
+      // King bed platform frame + brass corner legs
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 0.14, -0.68], [0, 0, 0], [1.18, 0.16, 1.28]), finish.woodDark, cameraPos, lighting);
+      for (const lx of [-0.96, 0.08]) {
+        for (const lz of [-1.22, -0.10]) {
+          drawMesh(meshes.box, addLocalTransform(suite, [lx, FLOOR_Y + 0.035, lz], [0, 0, 0], [0.06, 0.07, 0.06]), finish.accent, cameraPos, lighting);
+        }
+      }
+      // Tall upholstered headboard with brass side frames
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 0.60, -1.26], [0, 0, 0], [1.24, 0.78, 0.10]), finish.fabric, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.07, FLOOR_Y + 0.60, -1.26], [0, 0, 0], [0.035, 0.80, 0.12]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [0.19, FLOOR_Y + 0.60, -1.26], [0, 0, 0], [0.035, 0.80, 0.12]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 1.00, -1.26], [0, 0, 0], [1.30, 0.035, 0.12]), finish.accent, cameraPos, lighting);
+      // Ivory mattress + duvet blanket + accent throw + piping strip
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 0.29, -0.66], [0, 0, 0], [1.08, 0.16, 1.18]), MATERIALS.ivory, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 0.34, -0.44], [0, 0, 0], [1.11, 0.11, 0.76]), finish.fabric, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-0.44, FLOOR_Y + 0.40, -0.78], [0, 0, 0], [1.09, 0.025, 0.14]), finish.piping, cameraPos, lighting);
+      // Two plush pillows slightly tilted against headboard
+      for (const px of [-0.70, -0.18]) {
+        drawMesh(meshes.box, addLocalTransform(suite, [px, FLOOR_Y + 0.44, -1.04], [-0.24, 0, 0], [0.40, 0.12, 0.24]), MATERIALS.ivory, cameraPos, lighting);
+        drawMesh(meshes.box, addLocalTransform(suite, [px, FLOOR_Y + 0.43, -0.89], [-0.30, 0, 0], [0.28, 0.10, 0.14]), finish.piping, cameraPos, lighting);
       }
 
-      // Ergonomic slatted backrest
-      drawMesh(meshes.box, addLocalTransform(chair, [0, 0.62, -0.46], [-0.24, 0, 0], [1.04, 0.48, 0.14]), finish.cushion, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(chair, [0, 0.98, -0.56], [-0.24, 0, 0], [1.14, 0.13, 0.065]), finish.frame, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(chair, [0, 0.35, -0.40], [-0.24, 0, 0], [1.08, 0.055, 0.055]), finish.accent, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(chair, [0, 0.87, -0.53], [-0.24, 0, 0], [1.08, 0.04, 0.05]), finish.accent, cameraPos, lighting);
+      // Two floating walnut bedside tables + brass pulls + warm glowing drum lamps
+      for (const bx of [-1.28, 0.40]) {
+        drawMesh(meshes.box, addLocalTransform(suite, [bx, FLOOR_Y + 0.29, -1.12], [0, 0, 0], [0.36, 0.20, 0.32]), finish.wood, cameraPos, lighting);
+        drawMesh(meshes.box, addLocalTransform(suite, [bx, FLOOR_Y + 0.29, -0.955], [0, 0, 0], [0.16, 0.022, 0.022]), finish.accent, cameraPos, lighting);
+        // Bedside table lamp base + brass stem + glowing shade
+        drawMesh(meshes.cyl, addLocalTransform(suite, [bx, FLOOR_Y + 0.41, -1.14], [0, 0, 0], [0.12, 0.04, 0.12]), finish.accent, cameraPos, lighting);
+        drawMesh(meshes.cyl, addLocalTransform(suite, [bx, FLOOR_Y + 0.50, -1.14], [0, 0, 0], [0.026, 0.16, 0.026]), finish.accent, cameraPos, lighting);
+        drawMesh(meshes.shade, addLocalTransform(suite, [bx, FLOOR_Y + 0.62, -1.14], [0, 0, 0], [1.1, 1.05, 1.1]), MATERIALS.lampGlow, cameraPos, lighting);
+      }
 
-      // Side designer accent: Floating miniature timber & brass swatch cube
-      const swatchY = 0.72 + (prefersReducedMotion() ? 0 : Math.sin(t * 1.45 + 1.0) * 0.11);
-      drawMesh(meshes.box, addLocalTransform(studioRoot, [-1.62, swatchY, 0.55], [0.35, t * 0.6, 0.25], [0.28, 0.28, 0.28]), MATERIALS.teak, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(studioRoot, [1.66, 0.25 - swatchY * 0.35, -0.42], [-0.3, -t * 0.5, 0.4], [0.22, 0.44, 0.06]), MATERIALS.brass, cameraPos, lighting);
+      // Tall arched-style brass mirror panel on left wall between bedside & almirah
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.64, FLOOR_Y + 0.78, -0.48], [0, 0, 0], [0.035, 1.08, 0.54]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.62, FLOOR_Y + 0.78, -0.48], [0, 0, 0], [0.02, 0.99, 0.46]), MATERIALS.glassTeal, cameraPos, lighting);
 
-      // Precision orbital brushed-brass rings
-      const rOuter = prefersReducedMotion() ? 0.35 : t * 0.32;
-      const rInner = prefersReducedMotion() ? -0.4 : -t * 0.48;
-      drawMesh(meshes.orbitOuter, addLocalTransform(studioRoot, [0, 0.28, 0], [0.38, rOuter, 0.24], [1, 1, 1]), MATERIALS.brass, cameraPos, lighting);
-      drawMesh(meshes.orbitInner, addLocalTransform(studioRoot, [0, 0.26, 0], [-0.52, rInner, -0.18], [1, 1, 1]), MATERIALS.tealGlow, cameraPos, lighting);
+      // ---------- ALMIRAH / WARDROBE ZONE (Left Wall Foreground, Facing +X) ----------
+      // Walnut carcass back, sides, top crown & toe-kick
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.61, FLOOR_Y + 0.76, 0.64], [0, 0, 0], [0.06, 1.52, 1.24]), finish.woodDark, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.40, FLOOR_Y + 0.04, 0.64], [0, 0, 0], [0.46, 0.08, 1.24]), finish.woodDark, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.40, FLOOR_Y + 1.50, 0.64], [0, 0, 0], [0.48, 0.06, 1.26]), finish.woodDark, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.40, FLOOR_Y + 1.545, 0.64], [0, 0, 0], [0.50, 0.032, 1.28]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.40, FLOOR_Y + 0.76, 0.04], [0, 0, 0], [0.46, 1.48, 0.045]), finish.wood, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.40, FLOOR_Y + 0.76, 1.24], [0, 0, 0], [0.46, 1.48, 0.045]), finish.wood, cameraPos, lighting);
+      // Left & right closed doors + tall vertical brass bar handles
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.16, FLOOR_Y + 0.78, 0.25], [0, 0, 0], [0.04, 1.38, 0.36]), finish.cabinet, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.16, FLOOR_Y + 0.78, 1.03], [0, 0, 0], [0.04, 1.38, 0.36]), finish.cabinet, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.125, FLOOR_Y + 0.74, 0.40], [0, 0, 0], [0.02, 0.54, 0.02]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.125, FLOOR_Y + 0.74, 0.88], [0, 0, 0], [0.02, 0.54, 0.02]), finish.accent, cameraPos, lighting);
+      // Illuminated center open bay: vertical warm LED strip + 3 timber shelves + curated decor boxes
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.57, FLOOR_Y + 0.78, 0.64], [0, 0, 0], [0.02, 1.34, 0.34]), MATERIALS.ledWarm, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.38, FLOOR_Y + 0.78, 0.45], [0, 0, 0], [0.42, 1.40, 0.03]), finish.woodDark, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.38, FLOOR_Y + 0.78, 0.83], [0, 0, 0], [0.42, 1.40, 0.03]), finish.woodDark, cameraPos, lighting);
+      for (const sy of [0.42, 0.78, 1.14]) {
+        drawMesh(meshes.box, addLocalTransform(suite, [-1.38, FLOOR_Y + sy, 0.64], [0, 0, 0], [0.40, 0.035, 0.36]), finish.wood, cameraPos, lighting);
+      }
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.34, FLOOR_Y + 0.50, 0.64], [0, 0.12, 0], [0.18, 0.12, 0.22]), MATERIALS.ivory, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.34, FLOOR_Y + 0.87, 0.60], [0, -0.1, 0], [0.16, 0.14, 0.14]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.34, FLOOR_Y + 1.22, 0.68], [0, 0, 0], [0.18, 0.13, 0.18]), finish.fabric, cameraPos, lighting);
 
-      // Floating gold & teal architectural light motes (opaque, drawn before glass planes)
+      // ---------- MODULAR KITCHEN ZONE (Back-Right Wall + Waterfall Island) ----------
+      // Back lower kitchen cabinetry + quartz countertop + warm backsplash glow
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 0.28, -1.10], [0, 0, 0], [0.96, 0.56, 0.52]), finish.cabinet, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 0.585, -1.09], [0, 0, 0], [1.00, 0.055, 0.56]), MATERIALS.quartz, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 0.44, -0.835], [0, 0, 0], [0.42, 0.02, 0.022]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 0.24, -0.835], [0, 0, 0], [0.42, 0.02, 0.022]), finish.accent, cameraPos, lighting);
+      // Wall-mounted upper cabinets + warm under-cabinet LED bar
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 1.22, -1.20], [0, 0, 0], [0.96, 0.52, 0.34]), finish.wood, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 0.945, -1.16], [0, 0, 0], [0.90, 0.024, 0.08]), MATERIALS.ledWarm, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 1.00, -1.02], [0, 0, 0], [0.80, 0.02, 0.022]), finish.accent, cameraPos, lighting);
+      // Subtle vertical brass divider seam on upper doors
+      drawMesh(meshes.box, addLocalTransform(suite, [1.22, FLOOR_Y + 1.22, -1.022], [0, 0, 0], [0.02, 0.46, 0.015]), finish.accent, cameraPos, lighting);
+      // Small ceramic cookware / canister on back counter
+      drawMesh(meshes.cyl, addLocalTransform(suite, [0.96, FLOOR_Y + 0.69, -1.12], [0, 0, 0], [0.11, 0.16, 0.11]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.cyl, addLocalTransform(suite, [1.46, FLOOR_Y + 0.67, -1.10], [0, 0, 0], [0.14, 0.12, 0.14]), MATERIALS.ivory, cameraPos, lighting);
+
+      // Freestanding Waterfall Modular Kitchen Island (Front-Right Centerpiece!)
+      drawMesh(meshes.box, addLocalTransform(suite, [1.08, FLOOR_Y + 0.27, 0.48], [0, 0, 0], [0.96, 0.54, 0.64]), finish.cabinet, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.08, FLOOR_Y + 0.575, 0.48], [0, 0, 0], [1.08, 0.07, 0.72]), MATERIALS.quartz, cameraPos, lighting);
+      // Vertical waterfall quartz side slabs
+      drawMesh(meshes.box, addLocalTransform(suite, [0.575, FLOOR_Y + 0.29, 0.48], [0, 0, 0], [0.07, 0.58, 0.72]), MATERIALS.quartz, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.585, FLOOR_Y + 0.29, 0.48], [0, 0, 0], [0.07, 0.58, 0.72]), MATERIALS.quartz, cameraPos, lighting);
+      // Horizontal drawer trims + brushed brass rail handles on front face (+Z)
+      for (const dy of [0.18, 0.36, 0.49]) {
+        drawMesh(meshes.box, addLocalTransform(suite, [1.08, FLOOR_Y + dy, 0.808], [0, 0, 0], [0.84, 0.012, 0.012]), finish.woodDark, cameraPos, lighting);
+      }
+      drawMesh(meshes.box, addLocalTransform(suite, [1.08, FLOOR_Y + 0.43, 0.822], [0, 0, 0], [0.46, 0.022, 0.022]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [1.08, FLOOR_Y + 0.26, 0.822], [0, 0, 0], [0.46, 0.022, 0.022]), finish.accent, cameraPos, lighting);
+      // Recessed sink basin + tall curved brushed brass faucet
+      drawMesh(meshes.box, addLocalTransform(suite, [0.88, FLOOR_Y + 0.614, 0.44], [0, 0, 0], [0.34, 0.024, 0.26]), MATERIALS.sinkDark, cameraPos, lighting);
+      drawMesh(meshes.cyl, addLocalTransform(suite, [0.88, FLOOR_Y + 0.76, 0.29], [0, 0, 0], [0.028, 0.29, 0.028]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [0.88, FLOOR_Y + 0.90, 0.36], [0, 0, 0], [0.026, 0.026, 0.16]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.cyl, addLocalTransform(suite, [0.88, FLOOR_Y + 0.85, 0.43], [0, 0, 0], [0.024, 0.08, 0.024]), finish.accent, cameraPos, lighting);
+      // Designer fruit tray & sculptural teal vase on island countertop
+      drawMesh(meshes.cyl, addLocalTransform(suite, [1.34, FLOOR_Y + 0.635, 0.56], [0, 0, 0], [0.22, 0.032, 0.22]), finish.wood, cameraPos, lighting);
+      drawMesh(meshes.cyl, addLocalTransform(suite, [1.34, FLOOR_Y + 0.72, 0.56], [0, 0, 0], [0.075, 0.15, 0.075]), MATERIALS.tealGlow, cameraPos, lighting);
+
+      // ---------- Architectural Floor Planter Accent (Front-Left Showroom Balance) ----------
+      drawMesh(meshes.cyl, addLocalTransform(suite, [-0.52, FLOOR_Y + 0.16, 0.92], [0, 0, 0], [0.24, 0.32, 0.24]), MATERIALS.plinth, cameraPos, lighting);
+      drawMesh(meshes.cyl, addLocalTransform(suite, [-0.52, FLOOR_Y + 0.325, 0.92], [0, 0, 0], [0.255, 0.03, 0.255]), finish.accent, cameraPos, lighting);
+      // Stylized geometric architectural foliage (low-poly luxury showroom plant)
+      drawMesh(meshes.mote, addLocalTransform(suite, [-0.52, FLOOR_Y + 0.50, 0.92], [0.1, 0.3, 0.05], [0.17, 0.23, 0.17]), MATERIALS.foliage, cameraPos, lighting);
+      drawMesh(meshes.mote, addLocalTransform(suite, [-0.62, FLOOR_Y + 0.44, 0.86], [0.3, 0.8, 0.35], [0.12, 0.16, 0.12]), MATERIALS.foliageLight, cameraPos, lighting);
+      drawMesh(meshes.mote, addLocalTransform(suite, [-0.42, FLOOR_Y + 0.46, 0.98], [-0.28, -0.5, -0.32], [0.11, 0.17, 0.11]), MATERIALS.foliageLight, cameraPos, lighting);
+
+      // ---------- Hanging Geometric Brass Pendant Chandelier ----------
+      const chandelierSway = prefersReducedMotion() ? 0 : Math.sin(t * 0.9) * 0.045;
+      const chandelier = addLocalTransform(suite, [0.14, 1.18, 0.06], [chandelierSway * 0.35, t * 0.18, chandelierSway * 0.5], [1, 1, 1]);
+      drawMesh(meshes.cyl, addLocalTransform(chandelier, [0, 0.22, 0], [0, 0, 0], [0.022, 0.44, 0.022]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.pendantRing, addLocalTransform(chandelier, [0, 0, 0], [0.14, 0, 0.06], [1, 1, 1]), finish.accent, cameraPos, lighting);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const gx = Math.cos(a) * 0.44;
+        const gz = Math.sin(a) * 0.44;
+        drawMesh(meshes.mote, addLocalTransform(chandelier, [gx, -0.06, gz], [0.2, a, 0.2], [0.095, 0.095, 0.095]), MATERIALS.lampGlow, cameraPos, lighting);
+      }
+
+      // ---------- Orbital Framing Rings & Floating Light Motes ----------
+      const rOuter = prefersReducedMotion() ? 0.3 : t * 0.22;
+      const rInner = prefersReducedMotion() ? -0.3 : -t * 0.32;
+      drawMesh(meshes.orbitOuter, addLocalTransform(suite, [0, 0.18, 0], [0.36, rOuter, 0.20], [1, 1, 1]), finish.accent, cameraPos, lighting);
+      drawMesh(meshes.orbitInner, addLocalTransform(suite, [0, 0.16, 0], [-0.46, rInner, -0.18], [1, 1, 1]), MATERIALS.tealGlow, cameraPos, lighting);
+
       for (const m of motes) {
-        const ang = m.angle + (prefersReducedMotion() ? 0 : t * m.speed * 0.25);
-        const my = m.y + (prefersReducedMotion() ? 0 : Math.sin(t * m.speed + m.angle) * 0.16);
+        const ang = m.angle + (prefersReducedMotion() ? 0 : t * m.speed * 0.22);
+        const my = m.y + (prefersReducedMotion() ? 0 : Math.sin(t * m.speed + m.angle) * 0.14);
         const pos = [Math.cos(ang) * m.radius, my, Math.sin(ang) * m.radius];
-        drawMesh(meshes.mote, addLocalTransform(studioRoot, pos, [t * 0.9, ang, 0], [m.size, m.size, m.size]), m.brass ? MATERIALS.brass : MATERIALS.tealGlow, cameraPos, lighting);
+        drawMesh(meshes.mote, addLocalTransform(suite, pos, [t * 0.85, ang, 0], [m.size, m.size, m.size]), m.brass ? finish.accent : MATERIALS.tealGlow, cameraPos, lighting);
       }
 
-      // Subtle translucent architectural glass planes floating behind
+      // ---------- Translucent Glass Pass (Almirah center glass door + floating studio planes) ----------
       gl.depthMask(false);
-      drawMesh(meshes.box, addLocalTransform(studioRoot, [-1.52, 0.15, -1.15], [0.1, 0.4, 0.06], [0.75, 1.35, 0.04]), MATERIALS.glassTeal, cameraPos, lighting);
-      drawMesh(meshes.box, addLocalTransform(studioRoot, [1.45, 0.65, -1.05], [-0.08, -0.35, -0.08], [0.68, 0.96, 0.04]), MATERIALS.glassAmber, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-1.16, FLOOR_Y + 0.78, 0.64], [0, 0, 0], [0.018, 1.36, 0.35]), MATERIALS.glassCabinet, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [-2.12, 0.36, -1.60], [0.08, 0.35, 0.04], [0.68, 1.24, 0.035]), MATERIALS.glassTeal, cameraPos, lighting);
+      drawMesh(meshes.box, addLocalTransform(suite, [2.04, 0.72, -1.48], [-0.06, -0.35, -0.06], [0.62, 0.88, 0.035]), MATERIALS.glassAmber, cameraPos, lighting);
       gl.depthMask(true);
     }
 
@@ -757,6 +932,7 @@ export function mountAuthScene(container) {
   reducedMotionQuery.addEventListener?.("change", onReducedChange);
 
   activeScenes.set("auth", {
+    applyCameraView,
     triggerRender() {
       if (prefersReducedMotion() && !disposed) renderFrame(performance.now());
     },
