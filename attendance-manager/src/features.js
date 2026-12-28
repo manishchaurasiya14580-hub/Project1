@@ -422,7 +422,15 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
       });
     }
   }
-  if (!blob) throw new Error("Could not generate ID card image.");
+  if (!blob) {
+    if (employee.photoURL && /^https:\/\//i.test(employee.photoURL)) {
+      return downloadIdCardPng({
+        employee: { ...employee, photoURL: "" },
+        shiftName, company, emergencyContact, logoUrl, qrUrl
+      });
+    }
+    throw new Error("Could not generate ID card image.");
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -535,17 +543,25 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
     btn.disabled = true;
     const orig = btn.textContent;
     btn.textContent = "Generating…";
+    let failed = false;
+    dialog.querySelector(".id-error-note")?.remove();
     try {
       await downloadIdCardPng({ employee, shiftName, company, emergencyContact, logoUrl, qrUrl });
     } catch {
-      btn.textContent = "Retry download";
+      failed = true;
+      btn.textContent = "Download failed — retry";
+      const note = document.createElement("p");
+      note.className = "id-error-note";
+      note.setAttribute("role", "alert");
+      note.textContent = "Could not export PNG. Try Print / Save PDF or retry.";
+      dialog.querySelector(".id-modal-shell")?.append(note);
     } finally {
       window.setTimeout(() => {
         if (btn.isConnected) {
           btn.disabled = false;
           btn.textContent = orig;
         }
-      }, 900);
+      }, failed ? 2600 : 900);
     }
   });
   dialog.showModal();

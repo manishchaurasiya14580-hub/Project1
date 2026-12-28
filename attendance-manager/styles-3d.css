@@ -2639,6 +2639,191 @@ html.theme-dark .wa-bot-chip {
   }
 }
 
+/* In-Page Printable Salary Slip Dialog (Zero Popups, CSP-Safe) */
+.aone-salary-dialog {
+  width: min(900px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100vh - 28px);
+  padding: 0;
+  border: 1px solid rgba(230, 180, 117, 0.36);
+  border-radius: 24px;
+  background: var(--surface-solid);
+  color: var(--text);
+  box-shadow: var(--elev-3);
+  overflow: auto;
+}
+.aone-salary-dialog::backdrop {
+  background: rgba(5, 16, 20, 0.72);
+  backdrop-filter: blur(8px);
+}
+.aone-salary-dialog[open] {
+  animation: planeEnter3d 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.slip-modal-shell {
+  padding: 20px 22px 26px;
+}
+.slip-sheet-print {
+  background: #ffffff;
+  color: #14282c;
+  border: 1px solid #c9d6d8;
+  border-radius: 16px;
+  padding: 26px;
+  box-shadow: 0 12px 30px rgba(14, 63, 70, 0.08);
+}
+.slip-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 3px solid #176d78;
+  background: linear-gradient(125deg, #0d2b30, #144d56);
+  color: #ffffff;
+  padding: 18px 22px;
+  border-radius: 12px;
+}
+.slip-brand img {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 2px solid #e6b475;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
+  flex: 0 0 72px;
+}
+.slip-brand h1 {
+  font-size: 21px;
+  margin: 0;
+  font-family: var(--font-display);
+}
+.slip-brand p {
+  margin: 4px 0 0;
+  color: #d6e9ea;
+  font-size: 12px;
+}
+.slip-period {
+  margin-left: auto;
+  text-align: right;
+  font-size: 13px;
+  color: #f0cfa1;
+}
+.slip-period b { color: #ffffff; }
+.slip-details,
+.slip-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin-top: 18px;
+}
+.slip-details div,
+.slip-totals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e4ecec;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.slip-totals .slip-total {
+  font-size: 16px;
+  font-weight: 700;
+  color: #176d78;
+  border-bottom: 2px solid #176d78;
+}
+.slip-attendance {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0;
+}
+.slip-attendance div {
+  border: 1px solid #d5e2e3;
+  border-radius: 10px;
+  padding: 10px 6px;
+  text-align: center;
+  background: #f7fafa;
+}
+.slip-attendance b {
+  display: block;
+  font-size: 17px;
+  color: #0e3f46;
+}
+.slip-attendance span {
+  font-size: 10px;
+  color: #5f7478;
+}
+.slip-note {
+  margin: 18px 0 0;
+  color: #54696d;
+  font-size: 12px;
+}
+.slip-signatures {
+  display: flex;
+  justify-content: space-between;
+  gap: 36px;
+  margin-top: 42px;
+  padding-top: 10px;
+  font-size: 12px;
+  color: #4f666b;
+}
+.slip-signatures div {
+  flex: 1;
+  border-top: 1px dashed #8fa5a9;
+  padding-top: 8px;
+  text-align: center;
+}
+.id-error-note {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(188, 56, 56, 0.35);
+  background: rgba(254, 232, 232, 0.85);
+  color: #8b2020;
+  font-size: 12px;
+  font-weight: 600;
+}
+@media (max-width: 650px) {
+  .slip-details,
+  .slip-totals {
+    grid-template-columns: 1fr;
+  }
+  .slip-attendance {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .slip-signatures {
+    flex-direction: column;
+    gap: 24px;
+  }
+}
+@media print {
+  body.printing-salary-slip > *:not(#aone-salary-slip-dialog) {
+    display: none !important;
+  }
+  body.printing-salary-slip .aone-salary-dialog {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+  body.printing-salary-slip .aone-salary-dialog::backdrop,
+  body.printing-salary-slip .slip-modal-bar {
+    display: none !important;
+  }
+  body.printing-salary-slip .slip-modal-shell {
+    padding: 0 !important;
+  }
+  body.printing-salary-slip .slip-sheet-print {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 8px !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 /* ==========================================================================
    Ultra-3D Sculpted Login / Sign-Up Stage Upgrade
    ========================================================================== */

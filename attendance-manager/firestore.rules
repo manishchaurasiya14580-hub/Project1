@@ -130,7 +130,9 @@ service cloud.firestore {
           && request.resource.data.photoURL is string
           && request.resource.data.photoURL.size() <= 600
           && (request.resource.data.photoURL == ''
-            || request.resource.data.photoURL.matches('^https://.*')));
+            || request.resource.data.photoURL.matches('^https://.*'))
+          && (!('updatedAt' in request.resource.data)
+            || request.resource.data.updatedAt == request.time));
       allow delete: if false;
 
       match /pushTokens/{tokenId} {

@@ -34,6 +34,7 @@ async function sendToUser(uid, notificationId, title, body) {
   const tokens = tokenDocs.map((item) => item.data().token);
   if (!tokens.length) return;
   let successfulDeliveries = 0;
+  let retryableFailures = 0;
   for (let index = 0; index < tokens.length; index += 500) {
     const tokenBatch = tokens.slice(index, index + 500);
     const tokenDocBatch = tokenDocs.slice(index, index + 500);
@@ -51,6 +52,7 @@ async function sendToUser(uid, notificationId, title, body) {
       ].includes(response.error?.code)) {
         staleTokens.push(tokenDocBatch[responseIndex].ref.delete());
       } else if (!response.success) {
+        retryableFailures++;
         logger.warn("Push notification delivery failed.", {
           uid,
           errorCode: response.error?.code || "unknown"
@@ -59,7 +61,13 @@ async function sendToUser(uid, notificationId, title, body) {
     });
     await Promise.all(staleTokens);
   }
-  if (!successfulDeliveries) throw new Error(`Push notification could not be delivered to any device for user ${uid}.`);
+  if (!successfulDeliveries) {
+    if (retryableFailures > 0) {
+      throw new Error(`Push notification could not be delivered to any device for user ${uid}.`);
+    }
+    logger.info("All stored push tokens were stale and removed.", { uid });
+    return;
+  }
   await noticeRef.update({ pushSentAt: FieldValue.serverTimestamp() });
 }
 

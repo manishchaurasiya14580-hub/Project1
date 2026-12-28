@@ -4,15 +4,19 @@ importScripts(
   "/firebase-config-public.js"
 );
 
-const CACHE_NAME = "aone-attendance-shell-v20";
+const CACHE_NAME = "aone-attendance-shell-v21";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/styles.css",
   "/styles-3d.css",
+  "/src/app.js",
+  "/src/firebase.js",
   "/src/scene3d.js",
   "/src/tilt3d.js",
   "/src/features.js",
+  "/firebase-config.js",
+  "/firebase-config-public.js",
   "/manifest.webmanifest",
   "/icons/aone-192.png",
   "/icons/aone-512.png"

@@ -364,7 +364,6 @@ const hindiTranslations = {
   "Email link sent.": "ईमेल लिंक भेज दिया गया।",
   "The sign-in link is invalid or expired. Request a new link and try again.": "साइन-इन लिंक गलत है या उसकी समय-सीमा समाप्त हो गई। नया लिंक माँगकर फिर कोशिश करें।",
   "Could not send the sign-in link. Check the address and try again.": "साइन-इन लिंक नहीं भेजा जा सका। ईमेल पता जाँचकर फिर कोशिश करें।",
-  "This sign-in method is not enabled in Firebase Authentication. Ask the administrator to enable it.": "Firebase Authentication में यह साइन-इन तरीका चालू नहीं है। व्यवस्थापक से इसे चालू करने को कहें।",
   "This website's domain is not authorized for sign-in. Ask the administrator to add it in Firebase Authentication settings.": "इस वेबसाइट का डोमेन साइन-इन के लिए अधिकृत नहीं है। व्यवस्थापक से इसे Firebase Authentication सेटिंग में जोड़ने को कहें।",
   "Notifications": "सूचनाएँ",
   "Your notifications": "आपकी सूचनाएँ",
@@ -393,7 +392,6 @@ const hindiTranslations = {
   "To install, open your browser menu and choose Add to Home screen or Install app.": "इंस्टॉल करने के लिए ब्राउज़र मेनू खोलें और होम स्क्रीन पर जोड़ें या ऐप इंस्टॉल करें चुनें।",
   "Install app": "ऐप इंस्टॉल करें",
   "EMPLOYEE ACCOUNT": "कर्मचारी खाता",
-  "Gmail address": "Gmail पता",
   "No shift is configured yet. Ask the administrator to add a shift before checking in.": "अभी कोई शिफ़्ट निर्धारित नहीं है। चेक-इन से पहले व्यवस्थापक से शिफ़्ट जोड़ने को कहें।",
   "Protected by Firebase Authentication and Firestore security rules": "Firebase Authentication और Firestore सुरक्षा नियमों द्वारा सुरक्षित",
   "Protected by Firebase Authentication.": "Firebase Authentication द्वारा सुरक्षित।",
@@ -440,7 +438,6 @@ const hindiTranslations = {
   "Absence deadline not reached": "अनुपस्थिति की समय-सीमा पूरी नहीं हुई",
   "After shift attendance deadline": "शिफ़्ट की उपस्थिति समय-सीमा के बाद",
   "Late arrivals": "देर से पहुँचे",
-  "Overtime": "ओवरटाइम",
   "OVERTIME": "ओवरटाइम",
   "Overtime today": "आज का ओवरटाइम",
   "Overtime recorded:": "दर्ज ओवरटाइम:",
@@ -502,8 +499,6 @@ const hindiTranslations = {
   "Recorded days": "दर्ज दिन",
   "This month": "इस महीने",
   "WORK DATE": "कार्य तिथि",
-  "WORK DATE": "कार्य तिथि",
-  "CHECK OUT": "चेक-आउट",
   "No attendance records": "उपस्थिति रिकॉर्ड उपलब्ध नहीं",
   "Attendance records will show here after a check-in.": "चेक-इन के बाद उपस्थिति रिकॉर्ड यहाँ दिखेंगे।",
   "YOUR DETAILS": "आपका विवरण",
@@ -512,7 +507,6 @@ const hindiTranslations = {
   "Inactive": "निष्क्रिय",
   "EMPLOYEE ID": "कर्मचारी आईडी",
   "WORK EMAIL": "कार्य ईमेल",
-  "SHIFT": "शिफ़्ट",
   "JOINING DATE": "नियुक्ति तिथि",
   "PEOPLE DIRECTORY": "कर्मचारी सूची",
   "Manage employee records and invite factory staff.": "कर्मचारी रिकॉर्ड प्रबंधित करें और फ़ैक्टरी स्टाफ़ को आमंत्रित करें।",
@@ -561,8 +555,6 @@ const hindiTranslations = {
   "Sick leave": "बीमारी का अवकाश",
   "Personal leave": "व्यक्तिगत अवकाश",
   "Unpaid leave": "बिना वेतन का अवकाश",
-  "From": "से",
-  "To": "तक",
   "Reason": "कारण",
   "Submit leave request": "अवकाश अनुरोध भेजें",
   "Correct attendance": "उपस्थिति सुधारें",
@@ -630,9 +622,6 @@ const hindiTranslations = {
   "checkIn": "चेक-इन",
   "checkOut": "चेक-आउट",
   "status": "स्थिति",
-  "Present": "उपस्थित",
-  "Absent": "अनुपस्थित",
-  "Late": "देर से",
   "Complete": "पूर्ण",
   "Half day": "आधा दिन",
   "Pending": "लंबित",
@@ -670,7 +659,6 @@ const hindiTranslations = {
   "Switch language to English": "भाषा English में बदलें",
   "Open menu": "मेन्यू खोलें",
   "Workspace": "कार्यक्षेत्र",
-  "WORKSPACE": "कार्यक्षेत्र",
   "AONE SHARMA FURNITURE · SECURE WORKSPACE": "Aone Sharma Furniture · सुरक्षित कार्यक्षेत्र",
   "Sun": "रवि",
   "Mon": "सोम",
@@ -688,11 +676,7 @@ const hindiTranslations = {
   "Save changes": "बदलाव सहेजें",
   "Deactivate ": "निष्क्रिय करें ",
   "Reactivate ": "फिर से सक्रिय करें ",
-  "Choose a valid date range.": "तारीख़ की सही सीमा चुनें।",
   "Loading report…": "रिपोर्ट लोड हो रही है…",
-  "Apply a report filter before exporting.": "निर्यात से पहले रिपोर्ट फ़िल्टर लागू करें।",
-  "The leave end date must be on or after the start date.": "अवकाश की अंतिम तिथि, प्रारंभ तिथि के बराबर या उसके बाद होनी चाहिए।",
-  "Select at least one factory working day.": "फ़ैक्टरी का कम से कम एक कार्यदिवस चुनें।",
   "Save shift": "शिफ़्ट सहेजें",
   "Edit shift": "शिफ़्ट बदलें",
   "Add a shift": "शिफ़्ट जोड़ें",
@@ -704,20 +688,9 @@ const hindiTranslations = {
   "Half-day hours": "आधे दिन के घंटे",
   "Absence deadline after shift starts (minutes)": "शिफ़्ट शुरू होने के बाद अनुपस्थिति समय-सीमा (मिनट)",
   "Employees are not counted absent until this many minutes after the shift starts.": "शिफ़्ट शुरू होने के इतने मिनट बाद ही कर्मचारी को अनुपस्थित गिना जाएगा।",
-  "Leave request submitted.": "अवकाश अनुरोध भेज दिया गया।",
-  "Correction request submitted for review.": "सुधार अनुरोध समीक्षा के लिए भेज दिया गया।",
-  "Request approved.": "अनुरोध स्वीकृत।",
-  "Request rejected.": "अनुरोध अस्वीकृत।",
-  "Factory working days saved.": "फ़ैक्टरी के कार्यदिवस सहेजे गए।",
-  "Attendance station saved.": "उपस्थिति स्टेशन सहेजा गया।",
-  "QR code rotated. Print and display the new code.": "QR कोड बदल दिया गया। नया कोड प्रिंट करके दिखाएँ।",
-  "Check in before checking out.": "चेक-आउट से पहले चेक-इन करें।",
-  "Checked out. Have a great day!": "चेक-आउट हो गया। आपका दिन शुभ हो!",
-  "QR scanning is not supported in this browser. Use a recent Chrome or Edge browser.": "इस ब्राउज़र में QR स्कैन उपलब्ध नहीं है। नया Chrome या Edge ब्राउज़र इस्तेमाल करें।",
   "We couldn't find your invitation. Ask your administrator to invite this work email.": "आपका निमंत्रण नहीं मिला। अपने व्यवस्थापक से इस कार्य ईमेल को आमंत्रित करने के लिए कहें।",
   "Request time off": "अवकाश का अनुरोध करें",
   "Correction": "सुधार",
-  "Half day": "आधा दिन",
   "Could not load attendance.": "उपस्थिति लोड नहीं हो सकी।",
   "Account": "खाता",
   "No department": "कोई विभाग नहीं",
@@ -772,7 +745,6 @@ const hindiTranslations = {
   "Kitchen & Almirah": "किचन और अलमारी",
   "Teal Suite": "टील सुइट",
   "Ivory Luxe": "आइवरी लक्स",
-  "Royal Brass": "रॉयल ब्रास",
   "Walnut Heritage": "वॉलनट हेरिटेज",
   "ALL FURNITURE & HOME SERVICE": "सभी फर्नीचर और होम सर्विस",
   "Custom Furniture & On-Site Home Service": "कस्टम फर्नीचर और घर पर जाकर सेवा",
@@ -1563,18 +1535,31 @@ function renderEmployeeProfileSetup(message = "") {
   appRoot.innerHTML = `
     ${languageButton("auth-language")}
     <section class="auth-shell">
+      ${authStageBackdrop()}
       <div class="auth-brand"><div class="brand-mark">${icons.building}</div><span>AONE <small>SHARMA FURNITURE</small></span></div>
-      <div class="auth-card">
-        <div class="eyebrow">EMPLOYEE ACCOUNT</div><h1>Complete your<br><span>profile.</span></h1>
-        <p class="auth-subtitle">Enter your name to finish setting up your employee account. Administrator accounts must be configured by the Firebase project owner.</p>
-        ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
-        <form id="employee-profile-form" class="stack-form">
-          <label>Enter your full name<input name="fullName" type="text" autocomplete="name" maxlength="90" value="${escapeHtml(state.employeeProfileName)}" required></label>
-          <button class="button primary wide" type="submit">Finish account setup <span>→</span></button>
-        </form>
-        <div class="security-caption">${escapeHtml(state.user?.phoneNumber || state.user?.email || "")}</div>
+      <div class="auth-card-wrap">
+        <div class="auth-card auth-card-3d">
+          ${authCardCrest()}
+          <div class="eyebrow">EMPLOYEE ACCOUNT</div><h1>Complete your<br><span>profile.</span></h1>
+          <p class="auth-subtitle">Enter your name to finish setting up your employee account. Administrator accounts must be configured by the Firebase project owner.</p>
+          ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
+          <form id="employee-profile-form" class="stack-form">
+            <label>Enter your full name<input name="fullName" type="text" autocomplete="name" maxlength="90" value="${escapeHtml(state.employeeProfileName)}" required></label>
+            <button class="button primary wide" type="submit">Finish account setup <span>→</span></button>
+          </form>
+          ${authTrustRow()}
+          <div class="security-caption">${escapeHtml(state.user?.phoneNumber || state.user?.email || "")}</div>
+        </div>
       </div>
-      <div class="auth-aside"><div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div><p>Check in.<br>Stay informed.<br><b>Get home on time.</b></p><span>EMPLOYEE PORTAL · 02</span></div>
+      <div class="auth-aside">
+        <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
+        <div class="showroom-float-badge" aria-hidden="true">
+          <span class="float-badge-dot"></span>
+          <div><b>3D ROOM STUDIO</b><small>Kitchen · Bed · Almirah</small></div>
+        </div>
+        <p>Check in.<br>Stay informed.<br><b>Get home on time.</b></p>
+        <span>EMPLOYEE PORTAL · 02</span>
+      </div>
     </section>
     ${factoryShowcaseSection(false)}`;
   localize(appRoot);
@@ -1770,14 +1755,15 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
     state.shifts = shifts.docs.map((item) => ({ id: item.id, ...item.data() }));
     if (!settings.exists()) {
       state.settings = { workingDays: [1, 2, 3, 4, 5, 6] };
-      await setDoc(doc(db, "settings", "factory"), { ...state.settings, updatedAt: serverTimestamp() });
+      await setDoc(doc(db, "settings", "factory"), { workingDays: [1, 2, 3, 4, 5, 6], updatedAt: serverTimestamp() }, { merge: true });
     } else {
       state.settings = { ...settings.data(), attendanceMode: "standard", station: null };
       if (settings.data().attendanceMode === "qr" || settings.data().station) {
         await setDoc(doc(db, "settings", "factory"), {
-          ...state.settings,
+          attendanceMode: "standard",
+          station: null,
           updatedAt: serverTimestamp()
-        });
+        }, { merge: true });
       }
     }
     state.auditLogs = auditLogs.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -3188,6 +3174,7 @@ async function saveSalarySlip(event) {
     const monthRecords = applyApprovedCorrections(rawRecords, approvedCorrections);
     const monthLeaves = leaveSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
     const calculation = salaryCalculation(employee, values.month, values, monthRecords, monthLeaves);
+    const existingSlip = state.salarySlips.find((item) => item.id === slipId);
     await setDoc(doc(db, "salarySlips", slipId), {
       uid: employee.id,
       employeeName: employee.fullName,
@@ -3197,8 +3184,8 @@ async function saveSalarySlip(event) {
       month: values.month,
       paymentNote: values.paymentNote.trim(),
       ...calculation,
-      createdBy: state.user.uid,
-      createdAt: serverTimestamp(),
+      createdBy: existingSlip?.createdBy || state.user.uid,
+      createdAt: existingSlip?.createdAt || serverTimestamp(),
       updatedAt: serverTimestamp()
     });
     await audit("salarySlip.generated", "salarySlip", slipId, { month: values.month, uid: employee.id, netPay: calculation.netPay });
@@ -3216,40 +3203,93 @@ async function saveSalarySlip(event) {
 function printSalarySlip(slipId) {
   const slip = state.salarySlips.find((item) => item.id === slipId);
   if (!slip) return;
-  const popup = window.open("", "_blank", "width=900,height=700");
-  if (!popup) {
-    showToast("Allow pop-ups to print the salary slip.", "error");
-    return;
-  }
-  popup.opener = null;
+  document.querySelector("#aone-salary-slip-dialog")?.remove();
   const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
     .format(new Date(`${slip.month}-01T12:00:00+05:30`));
   const company = state.settings?.company || {};
   const companyMeta = [company.address, `Ph: ${company.phone || "+91 70500 07624"}`, company.gst ? `GSTIN: ${company.gst}` : ""].filter(Boolean).join(" · ");
-  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Salary Slip - ${escapeHtml(slip.employeeName)} - ${escapeHtml(slip.month)}</title><style>
-    body{font-family:Arial,sans-serif;color:#14282c;margin:24px;background:#f4f6f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .slip{max-width:820px;margin:auto;background:#fff;border:1px solid #c9d6d8;border-radius:16px;padding:30px;box-shadow:0 12px 30px rgba(14,63,70,0.08)}
-    .brand{display:flex;align-items:center;gap:16px;border-bottom:3px solid #176d78;background:linear-gradient(125deg,#0d2b30,#144d56);color:#fff;padding:18px 22px;border-radius:12px}
-    .brand img{width:76px;height:76px;border-radius:14px;object-fit:cover;border:2px solid #e6b475;box-shadow:0 8px 18px rgba(0,0,0,0.32);flex:0 0 76px}
-    .brand h1{font-size:22px;margin:0;letter-spacing:-0.01em}.brand p{margin:4px 0 0;color:#d6e9ea;font-size:12px}.period{margin-left:auto;text-align:right;font-size:13px;color:#f0cfa1}.period b{color:#fff}
-    .details,.totals{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
-    .details div,.totals div{display:flex;justify-content:space-between;border-bottom:1px solid #e4ecec;padding:8px 0}.total{font-size:17px;font-weight:700;color:#176d78;border-bottom:2px solid #176d78}
-    .attendance{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:20px 0}.attendance div{border:1px solid #d5e2e3;border-radius:10px;padding:10px 6px;text-align:center;background:#f7fafa}
-    .attendance b{display:block;font-size:17px;color:#0e3f46}.attendance span{font-size:10px;color:#5f7478}.note{margin-top:18px;color:#54696d;font-size:12px}
-    .signatures{display:flex;justify-content:space-between;gap:40px;margin-top:46px;padding-top:10px;font-size:12px;color:#4f666b}
-    .signatures div{flex:1;border-top:1px dashed #8fa5a9;padding-top:8px;text-align:center}
-    @media print{body{margin:0;background:#fff}.slip{border:0;box-shadow:none;max-width:none;padding:16px}}
-  </style></head><body><main class="slip">
-    <header class="brand"><img src="${BRAND_LOGO_3D_PRINT}" alt="Aone Sharma Furniture"><div><h1>Aone Sharma Furniture</h1><p>Salary Slip · ${escapeHtml(monthLabel)}</p>${companyMeta ? `<p>${escapeHtml(companyMeta)}</p>` : ""}</div><div class="period"><b>Employee ID</b><br>${escapeHtml(slip.employeeId)}</div></header>
-    <section class="details"><div><span>Employee</span><b>${escapeHtml(slip.employeeName)}</b></div><div><span>Department</span><b>${escapeHtml(slip.department)}</b></div><div><span>Designation</span><b>${escapeHtml(slip.designation)}</b></div><div><span>Month</span><b>${escapeHtml(monthLabel)}</b></div></section>
-    <section class="attendance"><div><b>${Number(slip.workingDays || 0)}</b><span>Working days</span></div><div><b>${Number(slip.presentDays || 0)}</b><span>Present</span></div><div><b>${Number(slip.halfDays || 0)}</b><span>Half days</span></div><div><b>${Number(slip.paidLeaveDays || 0)}</b><span>Paid leave</span></div><div><b>${Number(slip.unpaidLeaveDays || 0)}</b><span>Unpaid leave</span></div><div><b>${Number(slip.absentDays || 0)}</b><span>Absent</span></div></section>
-    <section class="totals"><div><span>Basic salary</span><b>${rupee(slip.basic)}</b></div><div><span>Allowances / Bonus</span><b>${rupee(slip.allowances)}</b></div><div><span>Earned salary</span><b>${rupee(slip.earnedSalary)}</b></div><div><span>Approved overtime (${escapeHtml(Number(slip.overtimeHours || 0).toFixed(2))} hr)</span><b>${rupee(slip.overtimePay)}</b></div><div><span>Unpaid leave deduction</span><b>${rupee(slip.unpaidLeaveDeduction)}</b></div><div><span>Absent deduction</span><b>${rupee(slip.absentDeduction)}</b></div><div><span>Half-day deduction</span><b>${rupee(slip.halfDayDeduction || 0)}</b></div><div><span>Advance deduction</span><b>${rupee(slip.advanceDeduction)}</b></div><div><span>Other deductions</span><b>${rupee(slip.otherDeductions)}</b></div><div class="total"><span>Net payable</span><b>${rupee(slip.netPay)}</b></div></section>
-    ${slip.paymentNote ? `<p class="note"><b>Payment note:</b> ${escapeHtml(slip.paymentNote)}</p>` : ""}
-    <div class="signatures"><div>Employee Signature</div><div>Authorized Signatory · ${escapeHtml(company.signatory || "Aone Sharma Furniture")}</div></div>
-  </main></body></html>`);
-  popup.document.close();
-  popup.focus();
-  window.setTimeout(() => popup.print(), 300);
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "aone-salary-slip-dialog";
+  dialog.className = "aone-salary-dialog";
+  dialog.innerHTML = `
+    <div class="slip-modal-shell">
+      <div class="id-modal-bar slip-modal-bar">
+        <div>
+          <span class="eyebrow">MONTHLY SALARY SLIP</span>
+          <h2>${escapeHtml(slip.employeeName)} · ${escapeHtml(monthLabel)}</h2>
+        </div>
+        <div class="id-modal-actions">
+          <button type="button" class="button primary" id="slip-print-btn">Print / Save PDF</button>
+          <button type="button" class="modal-close slip-close-btn" aria-label="Close">×</button>
+        </div>
+      </div>
+      <main class="slip-sheet-print">
+        <header class="slip-brand">
+          <img src="${BRAND_LOGO_3D_PRINT}" alt="Aone Sharma Furniture">
+          <div>
+            <h1>Aone Sharma Furniture</h1>
+            <p>Salary Slip · ${escapeHtml(monthLabel)}</p>
+            ${companyMeta ? `<p>${escapeHtml(companyMeta)}</p>` : ""}
+          </div>
+          <div class="slip-period"><b>Employee ID</b><br>${escapeHtml(slip.employeeId)}</div>
+        </header>
+        <section class="slip-details">
+          <div><span>Employee</span><b>${escapeHtml(slip.employeeName)}</b></div>
+          <div><span>Department</span><b>${escapeHtml(slip.department)}</b></div>
+          <div><span>Designation</span><b>${escapeHtml(slip.designation)}</b></div>
+          <div><span>Month</span><b>${escapeHtml(monthLabel)}</b></div>
+        </section>
+        <section class="slip-attendance">
+          <div><b>${Number(slip.workingDays || 0)}</b><span>Working days</span></div>
+          <div><b>${Number(slip.presentDays || 0)}</b><span>Present</span></div>
+          <div><b>${Number(slip.halfDays || 0)}</b><span>Half days</span></div>
+          <div><b>${Number(slip.paidLeaveDays || 0)}</b><span>Paid leave</span></div>
+          <div><b>${Number(slip.unpaidLeaveDays || 0)}</b><span>Unpaid leave</span></div>
+          <div><b>${Number(slip.absentDays || 0)}</b><span>Absent</span></div>
+        </section>
+        <section class="slip-totals">
+          <div><span>Basic salary</span><b>${rupee(slip.basic)}</b></div>
+          <div><span>Allowances / Bonus</span><b>${rupee(slip.allowances)}</b></div>
+          <div><span>Earned salary</span><b>${rupee(slip.earnedSalary)}</b></div>
+          <div><span>Approved overtime (${escapeHtml(Number(slip.overtimeHours || 0).toFixed(2))} hr)</span><b>${rupee(slip.overtimePay)}</b></div>
+          <div><span>Unpaid leave deduction</span><b>${rupee(slip.unpaidLeaveDeduction)}</b></div>
+          <div><span>Absent deduction</span><b>${rupee(slip.absentDeduction)}</b></div>
+          <div><span>Half-day deduction</span><b>${rupee(slip.halfDayDeduction || 0)}</b></div>
+          <div><span>Advance deduction</span><b>${rupee(slip.advanceDeduction)}</b></div>
+          <div><span>Other deductions</span><b>${rupee(slip.otherDeductions)}</b></div>
+          <div class="slip-total"><span>Net payable</span><b>${rupee(slip.netPay)}</b></div>
+        </section>
+        ${slip.paymentNote ? `<p class="slip-note"><b>Payment note:</b> ${escapeHtml(slip.paymentNote)}</p>` : ""}
+        <div class="slip-signatures">
+          <div>Employee Signature</div>
+          <div>Authorized Signatory · ${escapeHtml(company.signatory || "Aone Sharma Furniture")}</div>
+        </div>
+      </main>
+    </div>`;
+
+  document.body.append(dialog);
+  const closeDialog = () => {
+    document.body.classList.remove("printing-salary-slip");
+    dialog.close();
+    dialog.remove();
+  };
+  dialog.querySelector(".slip-close-btn").addEventListener("click", closeDialog);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) closeDialog();
+  });
+  dialog.addEventListener("cancel", () => {
+    document.body.classList.remove("printing-salary-slip");
+    dialog.remove();
+  });
+  dialog.querySelector("#slip-print-btn").addEventListener("click", () => {
+    document.body.classList.add("printing-salary-slip");
+    window.setTimeout(() => {
+      window.print();
+      window.setTimeout(() => document.body.classList.remove("printing-salary-slip"), 400);
+    }, 60);
+  });
+  dialog.showModal();
 }
 
 function profilePage() {
@@ -4061,7 +4101,7 @@ async function saveWorkingDays(event) {
   }
   setBusy(true);
   try {
-    await setDoc(doc(db, "settings", "factory"), { ...state.settings, workingDays, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "factory"), { workingDays, updatedAt: serverTimestamp() }, { merge: true });
     await audit("settings.workingDays.updated", "settings", "factory", { workingDays });
     showToast("Factory working days saved.");
     await loadWorkspace();
@@ -4079,11 +4119,16 @@ function autoFillSalaryAdvance() {
   if (!form) return;
   const uid = form.elements.uid.value;
   const month = form.elements.month.value;
-  if (!uid || !month) return;
+  if (!uid || !month) {
+    form.elements.advanceDeduction.value = "0";
+    form.elements.allowances.value = "0";
+    form.elements.otherDeductions.value = "0";
+    return;
+  }
   const totals = advancesLedgerTotals(uid, month);
-  if (totals.advance > 0) form.elements.advanceDeduction.value = totals.advance.toFixed(2);
-  if (totals.bonus > 0) form.elements.allowances.value = totals.bonus.toFixed(2);
-  if (totals.deduction > 0) form.elements.otherDeductions.value = totals.deduction.toFixed(2);
+  form.elements.advanceDeduction.value = totals.advance > 0 ? totals.advance.toFixed(2) : "0";
+  form.elements.allowances.value = totals.bonus > 0 ? totals.bonus.toFixed(2) : "0";
+  form.elements.otherDeductions.value = totals.deduction > 0 ? totals.deduction.toFixed(2) : "0";
   if (totals.advance || totals.bonus || totals.deduction) {
     showToast(`Auto-filled from ledger: Advance ${rupee(totals.advance)}, Bonus ${rupee(totals.bonus)}.`);
   }
@@ -4223,9 +4268,11 @@ function resizeImageToDataUrl(file, size = 256) {
 
 async function uploadAdminPhoto(event) {
   if (!state.admin) return;
-  const file = event.currentTarget.files?.[0];
+  const input = event.currentTarget;
+  const file = input.files?.[0];
   if (!file) return;
   if (!file.type.startsWith("image/")) {
+    input.value = "";
     showToast("Choose a valid image file (JPG, PNG, or WebP).", "error");
     return;
   }
@@ -4233,7 +4280,7 @@ async function uploadAdminPhoto(event) {
   try {
     const dataUrl = await resizeImageToDataUrl(file, 256);
     if (dataUrl.length > 150000) throw new Error("Image is too large after compression. Try a smaller photo.");
-    await setDoc(doc(db, "settings", "factory"), { ...state.settings, adminPhotoURL: dataUrl, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "factory"), { adminPhotoURL: dataUrl, updatedAt: serverTimestamp() }, { merge: true });
     state.settings = { ...state.settings, adminPhotoURL: dataUrl };
     await audit("settings.adminPhoto.updated", "settings", "factory");
     showToast("Admin photo updated.");
@@ -4241,6 +4288,7 @@ async function uploadAdminPhoto(event) {
   } catch (error) {
     showToast(errorMessage(error), "error");
   } finally {
+    input.value = "";
     setBusy(false);
   }
 }
@@ -4249,7 +4297,7 @@ async function removeAdminPhoto() {
   if (!state.admin || !window.confirm("Remove the saved administrator photo?")) return;
   setBusy(true);
   try {
-    await setDoc(doc(db, "settings", "factory"), { ...state.settings, adminPhotoURL: "", updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "factory"), { adminPhotoURL: "", updatedAt: serverTimestamp() }, { merge: true });
     state.settings = { ...state.settings, adminPhotoURL: "" };
     await audit("settings.adminPhoto.removed", "settings", "factory");
     showToast("Admin photo removed.");
@@ -4265,16 +4313,17 @@ async function saveCompanySettings(event) {
   event.preventDefault();
   if (!state.admin) return;
   const values = Object.fromEntries(new FormData(event.currentTarget));
+  const rawWa = values.whatsapp.replace(/[^\d]/g, "");
   const company = {
     address: values.address.trim(),
     phone: values.phone.trim(),
-    whatsapp: values.whatsapp.replace(/[^\d]/g, ""),
+    whatsapp: rawWa.length === 10 ? `91${rawWa}` : rawWa,
     gst: values.gst.trim(),
     signatory: values.signatory.trim()
   };
   setBusy(true);
   try {
-    await setDoc(doc(db, "settings", "factory"), { ...state.settings, company, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "factory"), { company, updatedAt: serverTimestamp() }, { merge: true });
     await audit("settings.company.updated", "settings", "factory");
     state.settings = { ...state.settings, company };
     showToast("Company details saved.");
@@ -4295,7 +4344,7 @@ async function addHoliday(event) {
   const holidays = [...existing, { date: values.date, name }].sort((a, b) => a.date.localeCompare(b.date));
   setBusy(true);
   try {
-    await setDoc(doc(db, "settings", "factory"), { ...state.settings, holidays, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "factory"), { holidays, updatedAt: serverTimestamp() }, { merge: true });
     await audit("settings.holiday.added", "settings", "factory", { date: values.date, name });
     showToast("Holiday added.");
     await loadWorkspace();
@@ -4312,7 +4361,7 @@ async function deleteHoliday(date) {
   if (!state.admin) return;
   const holidays = (Array.isArray(state.settings?.holidays) ? state.settings.holidays : []).filter((h) => h.date !== date);
   try {
-    await setDoc(doc(db, "settings", "factory"), { ...state.settings, holidays, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "factory"), { holidays, updatedAt: serverTimestamp() }, { merge: true });
     await audit("settings.holiday.deleted", "settings", "factory", { date });
     showToast("Holiday removed.");
     await loadWorkspace();
@@ -4343,7 +4392,7 @@ async function saveGeofenceSettings(event) {
   };
   setBusy(true);
   try {
-    await setDoc(doc(db, "settings", "factory"), { ...state.settings, geofence, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "factory"), { geofence, updatedAt: serverTimestamp() }, { merge: true });
     await audit("settings.geofence.updated", "settings", "factory", { enabled, radiusMeters });
     state.settings = { ...state.settings, geofence };
     showToast("Factory geofence saved.");
@@ -4534,12 +4583,10 @@ async function checkIn() {
     });
     if (!created) {
       await loadWorkspace();
-      renderWorkspace();
       showToast("You have already checked in today.", "error");
       return;
     }
     await loadWorkspace();
-    renderWorkspace();
     const record = state.attendance.find((item) => attendanceDate(item) === todayKey());
     const lateNow = record && isLate(record, state.profile);
     if (state.voiceEnabled) {
