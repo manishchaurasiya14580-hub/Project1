@@ -102,7 +102,7 @@ export function openPhotoLightbox({ src, title, copy, waHref }) {
   dialog.className = "aone-lightbox";
   dialog.innerHTML = `
     <div class="lightbox-card">
-      <button type="button" class="modal-close lightbox-close" aria-label="Close">×</button>
+      <button type="button" class="modal-close lightbox-close" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <div class="lightbox-media">
         <img src="${safeEscape(src)}" alt="${safeEscape(title)}">
       </div>
@@ -471,7 +471,7 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
         <div class="id-modal-actions">
           <button type="button" class="button outline" id="id-download-png">Download PNG</button>
           <button type="button" class="button primary" id="id-print-btn">Print / Save PDF</button>
-          <button type="button" class="modal-close id-close-btn" aria-label="Close">×</button>
+          <button type="button" class="modal-close id-close-btn" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         </div>
       </div>
       <div class="id-sheet-print" id="id-sheet-print">
