@@ -2239,6 +2239,73 @@ html.theme-dark .anniversary-chip {
   white-space: nowrap;
 }
 
+/* Strict 100m Factory Geofence & Admin Remote Approval UI */
+.geofence-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  font-size: 13px;
+}
+.geofence-status-bar > span {
+  font-size: 16px;
+  font-weight: 700;
+}
+.geofence-status-bar small {
+  color: var(--text-soft);
+  flex: 1 1 200px;
+}
+.geofence-status-bar.is-strict {
+  border-color: rgba(23, 109, 120, 0.34);
+  background: linear-gradient(125deg, rgba(23, 109, 120, 0.10), rgba(200, 138, 75, 0.06));
+}
+.geofence-status-bar.is-approved {
+  border-color: rgba(24, 152, 92, 0.36);
+  background: rgba(24, 152, 92, 0.10);
+  color: #0e6942;
+}
+html.theme-dark .geofence-status-bar.is-approved {
+  color: #79f2be;
+}
+.geofence-status-bar.is-pending {
+  border-color: rgba(200, 138, 75, 0.42);
+  background: rgba(200, 138, 75, 0.12);
+}
+.geofence-guide-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  border: 1px solid rgba(23, 109, 120, 0.24);
+  background: rgba(23, 109, 120, 0.07);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+.geofence-guide-box b {
+  color: var(--text);
+}
+.badge.remote-approved {
+  background: rgba(24, 152, 92, 0.14);
+  color: #0f6b43;
+  border: 1px solid rgba(24, 152, 92, 0.34);
+}
+html.theme-dark .badge.remote-approved {
+  background: rgba(24, 152, 92, 0.22);
+  color: #79f2be;
+}
+.remote-grant-form {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
 @media (max-width: 850px) {
   .showroom-controls {
     gap: 7px;

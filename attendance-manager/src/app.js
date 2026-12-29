@@ -66,7 +66,7 @@ const state = {
   employees: [], shifts: [], attendance: [], monthAttendance: [], leaves: [], corrections: [], announcements: [],
   supportChats: [], supportMessages: [], activeSupportChatId: "",
   incidents: [], shiftSwaps: [], emergencyContacts: [], effectiveShiftId: "", salarySlips: [], advances: [],
-  shiftAssignments: [],
+  shiftAssignments: [], remoteApprovals: [],
   notifications: [], liveNotifications: [], notificationPushEnabled: false, notificationPermission: "default",
   notificationSetupError: "",
   settings: null, auditLogs: [], busy: false, authFlow: false, workspaceRetrying: false,
@@ -761,7 +761,18 @@ const hindiTranslations = {
   "Share your room location and service needed — we confirm directly on WhatsApp.": "अपना पता और काम चुनें — हम सीधे WhatsApp पर समय कन्फ़र्म करेंगे।",
   "Book Home Visit on WhatsApp": "WhatsApp पर होम विज़िट बुक करें",
   "FACTORY & CRAFTSMANSHIP": "फ़ैक्टरी और कारीगरी",
-  "Complete furniture work under one roof — tap any item to inquire on WhatsApp": "एक ही छत के नीचे फर्नीचर का पूरा काम — किसी भी आइटम पर क्लिक करके WhatsApp पर पूछें"
+  "Complete furniture work under one roof — tap any item to inquire on WhatsApp": "एक ही छत के नीचे फर्नीचर का पूरा काम — किसी भी आइटम पर क्लिक करके WhatsApp पर पूछें",
+  "Remote / Off-site Check-in Approvals": "रिमोट / बाहर से चेक-इन मंज़ूरी",
+  "Request Remote Approval": "रिमोट मंज़ूरी मांगें",
+  "Allow Remote Today": "आज के लिए रिमोट अनुमति दें",
+  "Allow Remote Check-in/Out": "रिमोट चेक-इन/आउट की अनुमति दें",
+  "Capture & Save Current Location (100m)": "अभी का लोकेशन सेव करें (100m)",
+  "Strict 100m geofence active": "100m फ़ैक्टरी सीमा लागू है",
+  "Remote check-in & check-out approved by Admin today": "आज के लिए एडमिन द्वारा रिमोट चेक-इन/आउट स्वीकृत है",
+  "Remote approval requested — waiting for Admin": "रिमोट मंज़ूरी भेजी गई — एडमिन की पुष्टि का इंतज़ार",
+  "Factory location not set yet": "फ़ैक्टरी लोकेशन अभी सेट नहीं है",
+  "Remote Approved": "रिमोट स्वीकृत",
+  "Revoke": "रद्द करें"
 };
 const translationMap = new Map(Object.entries(hindiTranslations));
 const phraseTranslationEntries = Object.entries(hindiTranslations)
@@ -1646,24 +1657,57 @@ function getOptionalCheckinLocation() {
       navigator.geolocation.getCurrentPosition(
         ({ coords }) => {
           const location = {
-            latitude: Number(coords.latitude.toFixed(4)),
-            longitude: Number(coords.longitude.toFixed(4)),
+            latitude: Number(coords.latitude.toFixed(5)),
+            longitude: Number(coords.longitude.toFixed(5)),
             accuracyMeters: Math.min(10000, Math.max(0, Number(coords.accuracy.toFixed(1))))
           };
           resolve({ location, message: "" });
         },
         (error) => {
           const message = error.code === error.PERMISSION_DENIED
-            ? "Location permission was not granted. Check-in was saved without location."
-            : "Location could not be read. Check-in was saved without location.";
+            ? "Location permission was not granted. Enable GPS to verify your location."
+            : "Location could not be read. Check GPS signal and try again.";
           resolve({ location: null, message });
         },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
       );
     } catch {
-      resolve({ location: null, message: "Location could not be requested. Check-in was saved without location." });
+      resolve({ location: null, message: "Location could not be requested." });
     }
   });
+}
+
+function isStrictGeofenceActive(geofence = state.settings?.geofence) {
+  return Boolean(
+    geofence?.enabled
+    && geofence?.enforceStrict
+    && Number.isFinite(Number(geofence?.latitude))
+    && Number.isFinite(Number(geofence?.longitude))
+    && geofence?.latitude !== null
+    && geofence?.longitude !== null
+  );
+}
+
+function remoteApprovalFor(uid, date) {
+  return state.remoteApprovals.find((item) => item.uid === uid && item.date === date) || null;
+}
+
+function hasRemoteApprovalFor(uid, date) {
+  return remoteApprovalFor(uid, date)?.status === "approved";
+}
+
+async function liveCheckGeofenceContext(uid, workDate, altDate = "") {
+  const approvalRefs = [getDoc(doc(db, "remoteCheckInApprovals", `${uid}_${workDate}`)).catch(() => null)];
+  if (altDate && altDate !== workDate) {
+    approvalRefs.push(getDoc(doc(db, "remoteCheckInApprovals", `${uid}_${altDate}`)).catch(() => null));
+  }
+  const [settingsSnap, ...approvalSnaps] = await Promise.all([
+    getDoc(doc(db, "settings", "factory")).catch(() => null),
+    ...approvalRefs
+  ]);
+  const geofence = settingsSnap?.exists?.() ? (settingsSnap.data().geofence || null) : (state.settings?.geofence || null);
+  const remoteApproved = approvalSnaps.some((snap) => snap?.exists?.() && snap.data().status === "approved");
+  return { geofence, remoteApproved, strict: isStrictGeofenceActive(geofence) };
 }
 
 async function completeVerifiedSignIn(user, { allowEmployeeSetup = false } = {}) {
@@ -1734,9 +1778,10 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
   state.auditLogs = [];
   state.salarySlips = [];
   state.advances = [];
+  state.remoteApprovals = [];
   if (state.admin) {
     const today = factoryLocalTime().date;
-    const [users, shifts, settings, auditLogs, contacts, incidents, swaps, assignments, salarySlips, advances] = await Promise.all([
+    const [users, shifts, settings, auditLogs, contacts, incidents, swaps, assignments, salarySlips, advances, remoteApprovals] = await Promise.all([
       getDocs(query(collection(db, "users"), orderBy("fullName"))),
       getDocs(collection(db, "shifts")),
       getDoc(doc(db, "settings", "factory")),
@@ -1746,9 +1791,11 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
       getDocs(query(collection(db, "shiftSwaps"), orderBy("createdAt", "desc"), limit(100))),
       getDocs(query(collection(db, "shiftAssignments"), where("date", "==", today))),
       getDocs(query(collection(db, "salarySlips"), orderBy("month", "desc"), limit(300))),
-      getDocs(query(collection(db, "advances"), orderBy("createdAt", "desc"), limit(300))).catch(() => ({ docs: [] }))
+      getDocs(query(collection(db, "advances"), orderBy("createdAt", "desc"), limit(300))).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "remoteCheckInApprovals"), orderBy("date", "desc"), limit(100))).catch(() => ({ docs: [] }))
     ]);
     state.advances = advances.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.remoteApprovals = remoteApprovals.docs.map((item) => ({ id: item.id, ...item.data() }));
     const contactsByUid = new Map(contacts.docs.map((item) => [item.id, item.data()]));
     state.emergencyContacts = contacts.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.employees = users.docs.map((item) => ({ id: item.id, ...item.data(), emergencyContact: contactsByUid.get(item.id) || null }));
@@ -1825,7 +1872,7 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
     state.manager = state.profile.role === "manager";
     const employeeQuery = getDocs(query(collection(db, "users"), where("department", "==", state.profile.department), orderBy("fullName")));
     const assignmentId = `${state.user.uid}_${factoryLocalTime().date}`;
-    const [shifts, attendance, leaves, corrections, settings, emergencyContact, assignment, employees, incidents, ownSwaps, targetSwaps, announcements, salarySlips, advances] = await Promise.all([
+    const [shifts, attendance, leaves, corrections, settings, emergencyContact, assignment, employees, incidents, ownSwaps, targetSwaps, announcements, salarySlips, advances, remoteApprovals] = await Promise.all([
       getDocs(collection(db, "shifts")),
       getDocs(query(collection(db, "attendance"), where("uid", "==", state.user.uid), orderBy("checkIn", "desc"), limit(180))),
       getDocs(query(collection(db, "leaveRequests"), where("uid", "==", state.user.uid), orderBy("createdAt", "desc"), limit(50))),
@@ -1839,11 +1886,15 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
       getDocs(query(collection(db, "shiftSwaps"), where("toUid", "==", state.user.uid), orderBy("createdAt", "desc"), limit(50))),
       getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(30))),
       getDocs(query(collection(db, "salarySlips"), where("uid", "==", state.user.uid), orderBy("month", "desc"), limit(24))),
-      getDocs(query(collection(db, "advances"), where("uid", "==", state.user.uid))).catch(() => ({ docs: [] }))
+      getDocs(query(collection(db, "advances"), where("uid", "==", state.user.uid))).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "remoteCheckInApprovals"), where("uid", "==", state.user.uid))).catch(() => ({ docs: [] }))
     ]);
     state.advances = advances.docs
       .map((item) => ({ id: item.id, ...item.data() }))
       .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    state.remoteApprovals = remoteApprovals.docs
+      .map((item) => ({ id: item.id, ...item.data() }))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
     state.shifts = shifts.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.effectiveShiftId = assignment.exists() ? assignment.data().shiftId : state.profile.shiftId;
     state.attendance = attendance.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -2227,7 +2278,7 @@ function renderWorkspace() {
         <a class="brand" href="#" aria-label="Aone Sharma Furniture home"><span class="brand-mark">${icons.building}</span><span>AONE<small>SHARMA FURNITURE</small></span></a>
         <div class="sidebar-label">WORKSPACE</div>
         <nav class="side-nav" aria-label="Main navigation">
-          ${nav.map(([id, label, icon]) => `<button class="nav-item ${state.page === id ? "active" : ""}" data-page="${id}"><span class="nav-icon">${icon}</span>${label}${id === "requests" && state.admin && state.leaves.filter((item) => item.status === "pending").length ? `<span class="nav-count">${state.leaves.filter((item) => item.status === "pending").length}</span>` : ""}${id === "support" && state.admin && state.supportChats.filter((item) => item.status === "open").length ? `<span class="nav-count">${state.supportChats.filter((item) => item.status === "open").length}</span>` : ""}${id === "notifications" && unreadNotifications() ? `<span class="nav-count">${unreadNotifications()}</span>` : ""}</button>`).join("")}
+          ${nav.map(([id, label, icon]) => `<button class="nav-item ${state.page === id ? "active" : ""}" data-page="${id}"><span class="nav-icon">${icon}</span>${label}${id === "requests" && state.admin && (state.leaves.filter((item) => item.status === "pending").length + state.remoteApprovals.filter((item) => item.status === "pending").length) ? `<span class="nav-count">${state.leaves.filter((item) => item.status === "pending").length + state.remoteApprovals.filter((item) => item.status === "pending").length}</span>` : ""}${id === "support" && state.admin && state.supportChats.filter((item) => item.status === "open").length ? `<span class="nav-count">${state.supportChats.filter((item) => item.status === "open").length}</span>` : ""}${id === "notifications" && unreadNotifications() ? `<span class="nav-count">${unreadNotifications()}</span>` : ""}</button>`).join("")}
         </nav>
         <div class="sidebar-bottom">
           <button id="logout" class="nav-item logout"><span class="nav-icon">${icons.logout}</span>Sign out</button>
@@ -2544,22 +2595,49 @@ function employeeOverview() {
   const todayRecord = state.attendance.find((record) => attendanceDate(record) === today);
   const shift = employeeShift(state.profile);
   const monthlySummary = monthlyAttendanceSummary(state.monthAttendance, state.leaves, today.slice(0, 7), state.profile);
+  const geofence = state.settings?.geofence;
+  const strictFence = isStrictGeofenceActive(geofence);
+  const fenceRadius = Math.max(20, Number(geofence?.radiusMeters || 100));
+  const todayRemote = remoteApprovalFor(state.user.uid, today);
+  const geofenceStatusBar = todayRemote?.status === "approved"
+    ? `<div class="geofence-status-bar is-approved"><span>✓</span><b>Remote check-in &amp; check-out approved by Admin today</b>${todayRemote.reason ? `<small>${escapeHtml(todayRemote.reason)}</small>` : ""}</div>`
+    : todayRemote?.status === "pending"
+      ? `<div class="geofence-status-bar is-pending"><span>◷</span><b>Remote approval requested — waiting for Admin</b>${todayRemote.reason ? `<small>${escapeHtml(todayRemote.reason)}</small>` : ""}</div>`
+      : strictFence
+        ? `<div class="geofence-status-bar is-strict"><span>◎</span><b>Factory ${fenceRadius}m fence active</b><small>${state.language === "hi" ? `चेक-इन और चेक-आउट के लिए फ़ैक्टरी के ${fenceRadius} मीटर के अंदर रहें या एडमिन से रिमोट मंज़ूरी लें।` : `Stay within ${fenceRadius}m of the factory to check in or out, or request Admin remote approval.`}</small><button type="button" class="button small outline" id="quick-request-remote">Request Remote Approval</button></div>`
+        : "";
+  const locationNote = strictFence && todayRemote?.status !== "approved"
+    ? `GPS required (${fenceRadius}m factory limit unless Admin approves remote).`
+    : "Location is optional. If allowed, your check-in location is saved for attendance review.";
   return `${headerBlock("EMPLOYEE WORKSPACE", `Good morning, ${escapeHtml(state.profile.fullName.split(" ")[0])}.`, `${dateLabel(today)} · ${escapeHtml(state.profile.department)} department`)}
     <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift?.name || "Shift not assigned")}</h2><p>${shift ? `<span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))}</span> · ${Number(shift.graceMinutes || 0)} min grace period` : "Contact your administrator to configure your shift."}</p></div><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div><div class="shift-clock">◷</div></div>
     <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Present</span><span class="stat-icon blue">▦</span></div><strong>${monthlySummary.present}</strong><small>Days this month</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">◷</span></div><strong>${monthlySummary.late}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Approved leave</span><span class="stat-icon green">✓</span></div><strong>${monthlySummary.leaveDays}</strong><small>Workdays this month</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon blue">◷</span></div><strong>${formatOvertime(monthlySummary.overtime)}</strong><small>Recorded this month</small></article></div>
     <section class="panel monthly-overview-panel"><div class="panel-heading"><div><h2>This month's calendar</h2><p>Daily attendance status · ${escapeHtml(today.slice(0, 7))}</p></div><button class="link-button" data-goto="attendance">Full attendance →</button></div>${attendanceCalendar(today.slice(0, 7), monthlySummary.records, state.profile, state.leaves)}</section>
     ${announcementPreview()}
     <section class="panel checkin-panel"><div class="panel-heading"><div><h2>Today's attendance</h2><p>Record your arrival and departure for today's shift.</p></div>${todayRecord ? badge(attendanceStatus(todayRecord, state.profile)) : badge("Not checked in")}</div>
+      ${geofenceStatusBar}
       <p class="attendance-guidance">${state.language === "hi"
         ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। ओवरटाइम तभी शुरू होगा जब शिफ़्ट समाप्त हो और तय शिफ़्ट के पूरे घंटे काम हो जाएँ; देर से आने का समय पहले पूरा करना होगा।`
         : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Overtime starts after the shift ends and the full scheduled shift duration is worked; late arrival time is made up first.`}</p>
       <div class="time-cards"><div><span>CHECK IN</span><b>${todayRecord ? timeLabel(todayRecord.checkIn) : "--:--"}</b></div><div><span>CHECK OUT</span><b>${todayRecord?.checkOut ? timeLabel(todayRecord.checkOut) : "--:--"}</b></div><div><span>SHIFT</span><b><span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift?.startTime))}${shift ? ` – ${escapeHtml(shiftTimeLabel(shift.endTime))}` : ""}</span></b></div><div><span>OVERTIME</span><b>${todayRecord?.checkOut ? formatOvertime(overtimeMinutes(todayRecord, state.profile)) : "—"}</b></div></div>
       ${todayRecord && !todayRecord.checkOut ? `<div id="live-shift-timer" class="live-shift-timer" data-checkin-ms="${todayRecord.checkIn.toDate().getTime()}" data-shift-start="${escapeHtml(shift?.startTime || "08:00")}" data-shift-end="${escapeHtml(shift?.endTime || "16:00")}"><div class="live-timer-row"><div><small>ELAPSED TIME</small><b id="timer-elapsed">00:00:00</b></div><div><small id="timer-rem-label">REMAINING</small><b id="timer-remaining">--:--:--</b></div></div><div class="live-timer-track"><span id="timer-progress"></span></div></div>` : ""}
-      <div class="checkin-actions">${!todayRecord ? `<button id="checkin" class="button primary" ${state.checkInPending ? 'disabled aria-busy="true"' : ''}>${icons.check} ${state.checkInPending ? "Please wait…" : "Check in now"}</button>` : !todayRecord.checkOut ? `<button id="checkout" class="button primary" ${state.checkOutPending ? 'disabled aria-busy="true"' : ''}>${icons.logout} ${state.checkOutPending ? "Please wait…" : "Check out"}</button>` : `<span class="success-note">✓ Your attendance for today is complete.</span>`}<button type="button" id="voice-toggle" class="button outline small voice-toggle" aria-pressed="${state.voiceEnabled}">${state.voiceEnabled ? "Voice alerts ON" : "Voice alerts OFF"}</button><span class="attendance-note">Location is optional. If allowed, your check-in location is saved for attendance review.</span></div>
+      <div class="checkin-actions">${!todayRecord ? `<button id="checkin" class="button primary" ${state.checkInPending ? 'disabled aria-busy="true"' : ''}>${icons.check} ${state.checkInPending ? "Please wait…" : "Check in now"}</button>` : !todayRecord.checkOut ? `<button id="checkout" class="button primary" ${state.checkOutPending ? 'disabled aria-busy="true"' : ''}>${icons.logout} ${state.checkOutPending ? "Please wait…" : "Check out"}</button>` : `<span class="success-note">✓ Your attendance for today is complete.</span>`}<button type="button" id="voice-toggle" class="button outline small voice-toggle" aria-pressed="${state.voiceEnabled}">${state.voiceEnabled ? "Voice alerts ON" : "Voice alerts OFF"}</button><span class="attendance-note">${locationNote}</span></div>
     </section>
     <section class="panel"><div class="panel-heading"><div><h2>Recent attendance</h2><p>Your latest recorded workdays</p></div><button class="link-button" data-goto="attendance">Full history →</button></div>${attendanceTable(state.attendance.slice(0, 6), state.profile)}</section>
     <div class="quick-actions employee-quick"><button data-goto="requests"><span class="quick-icon orange">＋</span><span><b>Request time off</b><small>Submit a leave request</small></span><i>→</i></button><button data-goto="requests"><span class="quick-icon blue">✎</span><span><b>Correct attendance</b><small>Request a record correction</small></span><i>→</i></button></div>
     ${factoryShowcaseSection(true)}`;
+}
+
+function formatLocationChip(loc, isRemote, prefix = "") {
+  const geo = evaluateGeofence(loc, state.settings?.geofence);
+  const tag = prefix ? `${prefix}: ` : "";
+  if (loc && Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude)) {
+    const mapLink = `<a href="https://maps.google.com/?q=${loc.latitude},${loc.longitude}" target="_blank" rel="noopener noreferrer">${tag}Map</a>`;
+    if (isRemote) return `${mapLink} <span class="badge remote-approved">${tag}Remote Approved</span>`;
+    return `${mapLink}${geo ? ` <span class="badge ${geo.inside ? "present" : "late"}">${escapeHtml(tag + geo.label)}</span>` : ""}`;
+  }
+  if (isRemote) return `<span class="badge remote-approved">${tag}Remote Approved</span>`;
+  return "";
 }
 
 function attendanceTable(records, employee = null) {
@@ -2567,10 +2645,9 @@ function attendanceTable(records, employee = null) {
   return `<div class="table-wrap"><table><thead><tr><th>WORK DATE</th>${canReviewTeam() ? "<th>EMPLOYEE</th>" : ""}<th>CHECK IN</th><th>CHECK OUT</th><th>OVERTIME</th><th>LOCATION</th><th>STATUS</th></tr></thead><tbody>${records.map((record) => {
     const person = employee || state.employees.find((item) => item.id === record.uid);
     const status = attendanceStatus(record, person);
-    const geo = evaluateGeofence(record.location, state.settings?.geofence);
-    const location = record.location && Number.isFinite(record.location.latitude) && Number.isFinite(record.location.longitude)
-      ? `<a href="https://maps.google.com/?q=${record.location.latitude},${record.location.longitude}" target="_blank" rel="noopener noreferrer">View map</a>${geo ? ` <span class="badge ${geo.inside ? "present" : "late"}">${escapeHtml(geo.label)}</span>` : ""}`
-      : "—";
+    const inChip = formatLocationChip(record.location, record.remoteOverride === true, record.checkOutLocation || record.checkOutRemoteOverride ? "In" : "");
+    const outChip = formatLocationChip(record.checkOutLocation, record.checkOutRemoteOverride === true, "Out");
+    const location = [inChip, outChip].filter(Boolean).join("<br>") || "—";
     return `<tr><td>${dateLabel(reportDate(record))}${record.corrected ? ` <small class="correction-mark">Corrected</small>` : ""}</td>${canReviewTeam() ? `<td>${employeeCell(person)}</td>` : ""}<td>${timeLabel(record.checkIn)}</td><td>${timeLabel(record.checkOut)}</td><td>${record.checkOut ? formatOvertime(overtimeMinutes(record, person)) : "—"}</td><td>${location}</td><td>${badge(status)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
@@ -2590,7 +2667,10 @@ function employeesPage() {
 
 function employeeDirectory(employees) {
   if (!employees.length) return emptyState("No employees found", "New employees can create an account from the sign-in page.", icons.people);
-  return `<div class="table-wrap"><table class="employee-directory-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>DESIGNATION</th><th>ROLE</th><th>SHIFT</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead><tbody>${employees.map((employee) => `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${escapeHtml(selectedShift(employee.shiftId)?.name || "—")}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="employee-directory-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>DESIGNATION</th><th>ROLE</th><th>SHIFT</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead><tbody>${employees.map((employee) => {
+    const remoteToday = state.admin && hasRemoteApprovalFor(employee.id, todayKey());
+    return `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${escapeHtml(selectedShift(employee.shiftId)?.name || "—")}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}${remoteToday ? ` <span class="badge remote-approved">Remote OK</span>` : ""}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-grant-remote="${escapeHtml(employee.id)}">${remoteToday ? "Revoke Remote" : "Allow Remote"}</button> <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
 }
 
 function announcementPreview() {
@@ -2663,13 +2743,44 @@ function requestCard(item, type) {
   return `<article class="request-card"><div class="request-main"><div class="request-symbol ${type}">${type === "leave" ? icons.calendar : icons.clock}</div><div><div class="request-title">${escapeHtml(type === "leave" ? "Leave request" : "Attendance correction")}${canReviewTeam() ? ` <span>· ${escapeHtml(employee?.fullName || item.employeeName || "Employee")}</span>` : ""}</div>${details}<p>${escapeHtml(item.reason)}</p><small>Submitted ${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : "just now"}${item.status === "approved" && type === "correction" ? " · Applied as an audited report adjustment; original check-in record remains unchanged." : ""}</small></div></div><div class="request-side">${badge(item.status || "Pending")}${canReview && pending ? `<div class="request-actions"><button class="button small outline" data-review="${type}:${escapeHtml(item.id)}:rejected">Reject</button><button class="button small primary" data-review="${type}:${escapeHtml(item.id)}:approved">Approve</button></div>` : ""}${leaveWaHref ? `<a class="button small outline" href="${escapeHtml(leaveWaHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : ""}</div></article>`;
 }
 
+function remoteApprovalsSection() {
+  const today = todayKey();
+  const activeEmployees = state.employees.filter((emp) => emp.active);
+  const adminGrantForm = state.admin
+    ? `<form id="admin-remote-grant-form" class="form-grid remote-grant-form">
+        <label>Employee<select name="uid" required><option value="">Select employee</option>${activeEmployees.map((emp) => `<option value="${escapeHtml(emp.id)}">${escapeHtml(emp.fullName)} (${escapeHtml(emp.employeeId)})</option>`).join("")}</select></label>
+        <label>Date<input name="date" type="date" value="${today}" required></label>
+        <label>Reason / Work site<input name="reason" maxlength="300" value="On-site home visit / remote duty" required></label>
+        <div class="field-full modal-actions"><button class="button primary small" type="submit">Allow Remote Check-in/Out</button></div>
+      </form>`
+    : "";
+  const cards = state.remoteApprovals.length
+    ? state.remoteApprovals.map((item) => {
+      const statusBadge = item.status === "approved"
+        ? `<span class="badge remote-approved">Approved</span>`
+        : badge(item.status || "pending");
+      const actions = state.admin
+        ? (item.status === "pending"
+          ? `<div class="request-actions"><button class="button small outline" data-remote-review="${escapeHtml(item.id)}:rejected">Reject</button><button class="button small primary" data-remote-review="${escapeHtml(item.id)}:approved">Approve</button></div>`
+          : item.status === "approved"
+            ? `<button class="button small outline" data-remote-review="${escapeHtml(item.id)}:rejected">Revoke</button>`
+            : `<button class="button small primary" data-remote-review="${escapeHtml(item.id)}:approved">Approve</button>`)
+        : "";
+      return `<article class="request-card"><div class="request-main"><div class="request-symbol clock">◎</div><div><div class="request-title">Remote check-in/out${state.admin ? ` <span>· ${escapeHtml(item.employeeName || "Employee")}</span>` : ""}</div><div class="request-dates">${dateLabel(item.date)}${state.admin ? ` · ${escapeHtml(item.department || "")}` : ""}</div><p>${escapeHtml(item.reason || "")}</p></div></div><div class="request-side">${statusBadge}${actions}</div></article>`;
+    }).join("")
+    : emptyState("No remote approvals", state.admin ? "Approve requests or grant remote check-in/out above." : "If you are working on-site away from the factory, request remote approval.", icons.clock);
+  return `<section class="panel requests-list"><div class="panel-heading"><div><h2>Remote / Off-site Check-in Approvals</h2><p>${state.admin ? "Let field/home-visit staff check in and check out from any location on approved dates." : "Request permission to check in and check out from outside the 100m factory area."}</p></div></div>${adminGrantForm}${cards}</section>`;
+}
+
 function requestsPage() {
   const corrections = state.corrections;
   const canSubmit = !state.admin;
-  return `${headerBlock(canReviewTeam() ? "TEAM INBOX" : "YOUR REQUESTS", "Requests", canReviewTeam() ? `Review requests for ${state.admin ? "the factory" : escapeHtml(state.profile.department)}.` : "Request time off, correct attendance or arrange a shift swap.")}
+  return `${headerBlock(canReviewTeam() ? "TEAM INBOX" : "YOUR REQUESTS", "Requests", canReviewTeam() ? `Review requests for ${state.admin ? "the factory" : escapeHtml(state.profile.department)}.` : "Request time off, correct attendance, remote check-in or shift swap.")}
     ${canSubmit ? `<div class="request-create-grid"><section class="panel request-form-panel"><h2>Request leave</h2><p>Send a request to your department manager or administrator.</p><form id="leave-form" class="stack-form compact"><label>Leave type<select name="leaveType"><option>Annual leave</option><option>Sick leave</option><option>Personal leave</option><option>Unpaid leave</option></select></label><div class="inline-fields"><label>From<input name="startDate" type="date" required min="${todayKey()}"></label><label>To<input name="endDate" type="date" required min="${todayKey()}"></label></div><label>Reason<textarea name="reason" required maxlength="500" rows="3"></textarea></label><button class="button primary" type="submit">Submit leave request</button></form></section>
     <section class="panel request-form-panel"><h2>Correct attendance</h2><p>Approved corrections appear in reports with an audit trail; the original check-in record is preserved.</p><form id="correction-form" class="stack-form compact"><label>Attendance date<input name="date" type="date" required max="${todayKey()}"></label><div class="inline-fields"><label>Requested check-in<input name="requestedCheckIn" type="time"></label><label>Requested check-out<input name="requestedCheckOut" type="time"></label></div><label>Reason<textarea name="reason" required maxlength="500" rows="3"></textarea></label><button class="button outline" type="submit">Submit correction</button></form></section>
-    <section class="panel request-form-panel"><h2>Request a shift swap</h2><p>Choose a teammate in your department. They must accept before a manager reviews it.</p><form id="shift-swap-form" class="stack-form compact"><label>Teammate<select name="toUid" required><option value="">Choose a teammate</option>${state.employees.filter((person) => person.id !== state.user.uid && person.active).map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.fullName)} · ${escapeHtml(selectedShift(person.shiftId)?.name || "No shift")}</option>`).join("")}</select></label><label>Swap date<input name="date" type="date" required min="${todayKey()}"></label><button class="button outline" type="submit">Request shift swap</button></form></section></div>` : ""}
+    <section class="panel request-form-panel"><h2>Request a shift swap</h2><p>Choose a teammate in your department. They must accept before a manager reviews it.</p><form id="shift-swap-form" class="stack-form compact"><label>Teammate<select name="toUid" required><option value="">Choose a teammate</option>${state.employees.filter((person) => person.id !== state.user.uid && person.active).map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.fullName)} · ${escapeHtml(selectedShift(person.shiftId)?.name || "No shift")}</option>`).join("")}</select></label><label>Swap date<input name="date" type="date" required min="${todayKey()}"></label><button class="button outline" type="submit">Request shift swap</button></form></section>
+    <section class="panel request-form-panel"><h2>Request remote check-in</h2><p>For home visits, modular kitchen fittings or work away from the 100m factory boundary.</p><form id="remote-request-form" class="stack-form compact"><label>Date<input name="date" type="date" required min="${todayKey()}" value="${todayKey()}"></label><label>Reason / Site location<textarea name="reason" required maxlength="300" rows="3" placeholder="e.g. Modular kitchen fitting at customer home"></textarea></label><button class="button outline" type="submit">Request Remote Approval</button></form></section></div>` : ""}
+    ${remoteApprovalsSection()}
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Leave requests</h2><p>${canReviewTeam() ? "Requests from your department" : "Your submitted leave requests"}</p></div></div>${state.leaves.length ? state.leaves.map((item) => requestCard(item, "leave")).join("") : emptyState("No leave requests", "Requests will appear here.", icons.calendar)}</section>
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Attendance corrections</h2><p>${canReviewTeam() ? "Review requests from your department" : "Your submitted correction requests"}</p></div></div>${corrections.length ? corrections.map((item) => requestCard(item, "correction")).join("") : emptyState("No correction requests", "Correction requests will appear here.", icons.clock)}</section>
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Shift swaps</h2><p>One-day shift exchanges require both employees and a manager's approval.</p></div></div>${state.shiftSwaps.length ? state.shiftSwaps.map(shiftSwapCard).join("") : emptyState("No shift swap requests", "Submitted shift swaps will appear here.", icons.clock)}</section>`;
@@ -2942,14 +3053,19 @@ function settingsPage() {
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Holiday &amp; festival calendar</h2><p>Holidays are excluded from absences and salary deductions automatically.</p></div></div>
       <form id="holiday-form" class="inline-add-form"><label>Date<input name="date" type="date" required></label><label>Festival / Holiday name<input name="name" maxlength="80" placeholder="Diwali, Holi, Independence Day" required></label><button class="button primary" type="submit">Add holiday</button></form>
       ${holidays.length ? `<div class="holiday-chips">${holidays.map((item) => `<span class="holiday-chip"><b>${escapeHtml(item.name)}</b><small>${dateLabel(item.date)}</small><button type="button" class="chip-remove" data-delete-holiday="${escapeHtml(item.date)}" aria-label="Remove ${escapeHtml(item.name)}">×</button></span>`).join("")}</div>` : `<p class="form-help">No holidays configured yet.</p>`}</section>
-    <section class="panel settings-section"><div class="panel-heading"><div><h2>Factory geofence (free GPS check)</h2><p>Shows whether check-ins happen inside or outside the factory radius. Informational only; client GPS can vary indoors.</p></div></div>
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Factory geofence (100m GPS check-in &amp; check-out)</h2><p>Stand physically at your factory gate and tap <b>Capture &amp; Save Current Location (100m)</b>. Employees can check in/out only inside this radius unless you approve remote access.</p></div>${geofence.latitude != null && geofence.longitude != null ? `<a class="button small outline" href="https://maps.google.com/?q=${Number(geofence.latitude)},${Number(geofence.longitude)}" target="_blank" rel="noopener noreferrer">Open pin in Maps</a>` : `<span class="badge pending">Factory location not set yet</span>`}</div>
+      <div class="geofence-guide-box">
+        <b>How to set your factory location:</b>
+        <span>1. Stand at your factory with GPS ON. &nbsp;2. Tap <b>Capture &amp; Save Current Location (100m)</b> and allow Location permission. &nbsp;3. Verify the pin in Google Maps. (To let field staff check in from a client's home, approve them under <b>Requests</b> or click <b>Allow Remote</b> in <b>Employees</b>.)</span>
+      </div>
       <form id="geofence-form" class="form-grid">
-        <label class="field-full toggle-row"><input type="checkbox" name="enabled" ${geofence.enabled ? "checked" : ""}><span>Enable factory distance badge on check-ins</span></label>
-        <label>Latitude<input name="latitude" type="number" step="0.00001" placeholder="28.6139" value="${geofence.latitude ?? ""}"></label>
-        <label>Longitude<input name="longitude" type="number" step="0.00001" placeholder="77.2090" value="${geofence.longitude ?? ""}"></label>
-        <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 150)}"></label>
-        <div class="field-full modal-actions"><button type="button" class="button outline" id="use-current-geofence">Use current location</button><button class="button primary" type="submit">Save geofence</button></div>
-      </form></section>
+        <label class="field-full toggle-row"><input type="checkbox" name="enabled" ${geofence.enabled ? "checked" : ""}><span>Enable factory geofence tracking</span></label>
+        <label class="field-full toggle-row"><input type="checkbox" name="enforceStrict" ${geofence.enforceStrict ? "checked" : ""}><span>Strict mode: Only allow check-in &amp; check-out inside radius (unless Admin approves remote)</span></label>
+        <label>Latitude<input name="latitude" type="number" step="0.00001" placeholder="Stand at factory & tap Capture" value="${geofence.latitude ?? ""}"></label>
+        <label>Longitude<input name="longitude" type="number" step="0.00001" placeholder="Stand at factory & tap Capture" value="${geofence.longitude ?? ""}"></label>
+        <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 100)}"></label>
+        <div class="field-full modal-actions"><button type="button" class="button primary" id="capture-save-geofence">Capture &amp; Save Current Location (100m)</button><button type="button" class="button outline" id="use-current-geofence">Fill location only</button><button class="button outline" type="submit">Save geofence</button></div>
+      </form><p id="geofence-capture-status" class="form-help" aria-live="polite">${geofence.latitude != null && geofence.longitude != null ? `Saved pin: ${Number(geofence.latitude).toFixed(5)}, ${Number(geofence.longitude).toFixed(5)} · Radius: ${Number(geofence.radiusMeters || 100)}m · Mode: ${geofence.enforceStrict ? "Strict (block outside)" : "Informational only"}` : "No factory coordinates saved yet. Employees are not blocked until you save a location."}</p></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Shift schedule</h2><p>Grace periods and absence deadlines determine the daily status summary.</p></div><button class="button outline" id="add-shift">${icons.plus} Add shift</button></div><div class="notice info">Overtime is calculated automatically for minutes after the assigned shift's scheduled end.</div>
       ${state.shifts.length ? `<div class="shift-list">${state.shifts.map((shift) => `<div class="shift-row"><span class="shift-symbol">◷</span><div><b>${escapeHtml(shift.name)}</b><small>${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))} · ${Number(shift.graceMinutes)} min grace</small></div><span class="deadline-label">Absence after ${Number(shift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(shift.id)}">Edit</button></div>`).join("")}</div>` : emptyState("No shifts configured", "Add the factory's first shift to get started.", icons.clock)}
       <div id="shift-dialog-root"></div></section>
@@ -3333,6 +3449,11 @@ function bindPageActions() {
   document.querySelectorAll("[data-toggle-employee]").forEach((button) => button.addEventListener("click", () => toggleEmployee(button.dataset.toggleEmployee)));
   document.querySelectorAll("[data-edit-employee]").forEach((button) => button.addEventListener("click", () => editEmployee(button.dataset.editEmployee)));
   document.querySelectorAll("[data-id-card]").forEach((button) => button.addEventListener("click", () => printEmployeeIdCard(button.dataset.idCard)));
+  document.querySelectorAll("[data-grant-remote]").forEach((button) => button.addEventListener("click", () => toggleEmployeeRemoteToday(button.dataset.grantRemote)));
+  document.querySelector("#admin-remote-grant-form")?.addEventListener("submit", grantRemoteApproval);
+  document.querySelector("#remote-request-form")?.addEventListener("submit", submitRemoteRequest);
+  document.querySelector("#quick-request-remote")?.addEventListener("click", quickRequestRemoteToday);
+  document.querySelectorAll("[data-remote-review]").forEach((button) => button.addEventListener("click", () => reviewRemoteApproval(button.dataset.remoteReview)));
   document.querySelector("#print-my-id-card")?.addEventListener("click", () => printEmployeeIdCard(state.user.uid));
   document.querySelector("#apply-report")?.addEventListener("click", loadReport);
   document.querySelector("#export-csv")?.addEventListener("click", exportReport);
@@ -3351,6 +3472,7 @@ function bindPageActions() {
   document.querySelector("#holiday-form")?.addEventListener("submit", addHoliday);
   document.querySelectorAll("[data-delete-holiday]").forEach((button) => button.addEventListener("click", () => deleteHoliday(button.dataset.deleteHoliday)));
   document.querySelector("#geofence-form")?.addEventListener("submit", saveGeofenceSettings);
+  document.querySelector("#capture-save-geofence")?.addEventListener("click", captureAndSaveGeofence);
   document.querySelector("#use-current-geofence")?.addEventListener("click", fillCurrentGeofence);
   document.querySelector("#voice-toggle")?.addEventListener("click", toggleVoiceAlerts);
   document.querySelector("#leave-form")?.addEventListener("submit", submitLeave);
@@ -3434,6 +3556,7 @@ function filterEmployees() {
   document.querySelectorAll("[data-toggle-employee]").forEach((button) => button.addEventListener("click", () => toggleEmployee(button.dataset.toggleEmployee)));
   document.querySelectorAll("[data-edit-employee]").forEach((button) => button.addEventListener("click", () => editEmployee(button.dataset.editEmployee)));
   document.querySelectorAll("[data-id-card]").forEach((button) => button.addEventListener("click", () => printEmployeeIdCard(button.dataset.idCard)));
+  document.querySelectorAll("[data-grant-remote]").forEach((button) => button.addEventListener("click", () => toggleEmployeeRemoteToday(button.dataset.grantRemote)));
 }
 
 async function audit(action, targetType, targetId, details = {}) {
@@ -4377,15 +4500,19 @@ async function saveGeofenceSettings(event) {
   if (!state.admin) return;
   const form = event.currentTarget;
   const enabled = form.elements.enabled.checked;
-  const latitude = Number(form.elements.latitude.value);
-  const longitude = Number(form.elements.longitude.value);
-  const radiusMeters = Math.max(20, Math.min(5000, Number(form.elements.radiusMeters.value || 150)));
-  if (enabled && (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180)) {
-    showToast("Enter valid factory latitude and longitude coordinates.", "error");
+  const enforceStrict = form.elements.enforceStrict?.checked ?? false;
+  const rawLat = form.elements.latitude.value.trim();
+  const rawLon = form.elements.longitude.value.trim();
+  const latitude = rawLat === "" ? NaN : Number(rawLat);
+  const longitude = rawLon === "" ? NaN : Number(rawLon);
+  const radiusMeters = Math.max(20, Math.min(5000, Number(form.elements.radiusMeters.value || 100)));
+  if ((enabled || enforceStrict) && (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180)) {
+    showToast("Stand at the factory and capture valid latitude and longitude coordinates first.", "error");
     return;
   }
   const geofence = {
-    enabled,
+    enabled: Boolean(enabled || enforceStrict),
+    enforceStrict: Boolean(enforceStrict),
     latitude: Number.isFinite(latitude) ? Number(latitude.toFixed(5)) : null,
     longitude: Number.isFinite(longitude) ? Number(longitude.toFixed(5)) : null,
     radiusMeters
@@ -4393,9 +4520,10 @@ async function saveGeofenceSettings(event) {
   setBusy(true);
   try {
     await setDoc(doc(db, "settings", "factory"), { geofence, updatedAt: serverTimestamp() }, { merge: true });
-    await audit("settings.geofence.updated", "settings", "factory", { enabled, radiusMeters });
+    await audit("settings.geofence.updated", "settings", "factory", { enabled: geofence.enabled, enforceStrict: geofence.enforceStrict, radiusMeters });
     state.settings = { ...state.settings, geofence };
-    showToast("Factory geofence saved.");
+    showToast(geofence.enforceStrict ? `Strict ${radiusMeters}m factory geofence saved.` : "Factory geofence saved.");
+    renderWorkspace();
   } catch (error) {
     showToast(errorMessage(error), "error");
   } finally {
@@ -4403,23 +4531,242 @@ async function saveGeofenceSettings(event) {
   }
 }
 
+function captureAndSaveGeofence() {
+  if (!state.admin) return;
+  if (!navigator.geolocation) {
+    showToast("Location is not supported on this device.", "error");
+    return;
+  }
+  const statusEl = document.querySelector("#geofence-capture-status");
+  if (statusEl) statusEl.textContent = "Reading high-accuracy GPS location…";
+  setBusy(true);
+  navigator.geolocation.getCurrentPosition(
+    async ({ coords }) => {
+      const lat = Number(coords.latitude.toFixed(5));
+      const lon = Number(coords.longitude.toFixed(5));
+      const accuracy = Math.round(coords.accuracy || 0);
+      const form = document.querySelector("#geofence-form");
+      const radiusMeters = Math.max(20, Math.min(5000, Number(form?.elements?.radiusMeters?.value || 100)));
+      const geofence = { enabled: true, enforceStrict: true, latitude: lat, longitude: lon, radiusMeters };
+      try {
+        await setDoc(doc(db, "settings", "factory"), { geofence, updatedAt: serverTimestamp() }, { merge: true });
+        await audit("settings.geofence.updated", "settings", "factory", { enabled: true, enforceStrict: true, radiusMeters, accuracy });
+        state.settings = { ...state.settings, geofence };
+        showToast(accuracy > 60
+          ? `Factory location saved (${radiusMeters}m). Note: GPS accuracy was ±${accuracy}m — for best precision, re-capture outdoors.`
+          : `Factory location saved (${lat}, ${lon} · ±${accuracy}m · strict ${radiusMeters}m).`);
+        renderWorkspace();
+      } catch (error) {
+        showToast(errorMessage(error), "error");
+      } finally {
+        setBusy(false);
+      }
+    },
+    () => {
+      setBusy(false);
+      if (statusEl) statusEl.textContent = "Could not read GPS location. Allow Location permission in browser settings and retry.";
+      showToast("Could not read current location. Check browser GPS permission.", "error");
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+  );
+}
+
 function fillCurrentGeofence() {
   if (!navigator.geolocation) {
     showToast("Location is not supported on this device.", "error");
     return;
   }
+  const statusEl = document.querySelector("#geofence-capture-status");
+  if (statusEl) statusEl.textContent = "Reading GPS location…";
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
       const form = document.querySelector("#geofence-form");
       if (!form) return;
-      form.elements.latitude.value = coords.latitude.toFixed(5);
-      form.elements.longitude.value = coords.longitude.toFixed(5);
+      const lat = coords.latitude.toFixed(5);
+      const lon = coords.longitude.toFixed(5);
+      const accuracy = Math.round(coords.accuracy || 0);
+      form.elements.latitude.value = lat;
+      form.elements.longitude.value = lon;
       form.elements.enabled.checked = true;
-      showToast("Current location filled. Click Save geofence to apply.");
+      if (form.elements.enforceStrict) form.elements.enforceStrict.checked = true;
+      if (!form.elements.radiusMeters.value) form.elements.radiusMeters.value = "100";
+      if (statusEl) statusEl.textContent = `Captured ${lat}, ${lon} (±${accuracy}m). Click Save geofence to apply.`;
+      showToast(`Current location filled (±${accuracy}m). Click Save geofence to apply.`);
     },
-    () => showToast("Could not read current location. Check browser permission.", "error"),
-    { enableHighAccuracy: true, timeout: 10000 }
+    () => {
+      if (statusEl) statusEl.textContent = "Could not read GPS location. Check browser permission.";
+      showToast("Could not read current location. Check browser permission.", "error");
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
   );
+}
+
+async function grantRemoteApproval(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const employee = state.employees.find((emp) => emp.id === values.uid);
+  const date = values.date || todayKey();
+  const reason = (values.reason || "Approved by administrator").trim().slice(0, 300);
+  if (!employee) {
+    showToast("Select an employee.", "error");
+    return;
+  }
+  setBusy(true);
+  try {
+    const id = `${employee.id}_${date}`;
+    await setDoc(doc(db, "remoteCheckInApprovals", id), {
+      uid: employee.id,
+      employeeName: employee.fullName,
+      department: employee.department,
+      date,
+      reason,
+      status: "approved",
+      createdBy: state.user.uid,
+      createdAt: serverTimestamp(),
+      reviewedBy: state.user.uid,
+      reviewedAt: serverTimestamp()
+    });
+    await audit("remoteApproval.granted", "remoteCheckInApproval", id, { date, uid: employee.id });
+    showToast(`Remote check-in/out approved for ${employee.fullName} on ${date}.`);
+    await loadWorkspace();
+    state.page = "requests";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function toggleEmployeeRemoteToday(uid) {
+  if (!state.admin) return;
+  const employee = state.employees.find((emp) => emp.id === uid);
+  if (!employee) return;
+  const date = todayKey();
+  const id = `${employee.id}_${date}`;
+  const existing = remoteApprovalFor(employee.id, date);
+  const nextApproved = existing?.status !== "approved";
+  if (!window.confirm(nextApproved
+    ? `Allow ${employee.fullName} to check in and check out from ANY location today (${date})?`
+    : `Revoke today's remote check-in/out permission for ${employee.fullName}?`)) return;
+  setBusy(true);
+  try {
+    if (existing) {
+      await updateDoc(doc(db, "remoteCheckInApprovals", id), {
+        status: nextApproved ? "approved" : "rejected",
+        reason: existing.reason || "Approved by administrator",
+        reviewedBy: state.user.uid,
+        reviewedAt: serverTimestamp()
+      });
+    } else {
+      await setDoc(doc(db, "remoteCheckInApprovals", id), {
+        uid: employee.id,
+        employeeName: employee.fullName,
+        department: employee.department,
+        date,
+        reason: "Remote duty approved by administrator",
+        status: "approved",
+        createdBy: state.user.uid,
+        createdAt: serverTimestamp(),
+        reviewedBy: state.user.uid,
+        reviewedAt: serverTimestamp()
+      });
+    }
+    await audit(nextApproved ? "remoteApproval.granted" : "remoteApproval.revoked", "remoteCheckInApproval", id, { date, uid: employee.id });
+    showToast(nextApproved ? `Remote OK granted to ${employee.fullName} for today.` : `Remote access revoked for ${employee.fullName}.`);
+    await loadWorkspace();
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function reviewRemoteApproval(compoundKey) {
+  if (!state.admin) return;
+  const [id, status] = compoundKey.split(":");
+  if (!["approved", "rejected"].includes(status)) return;
+  const existing = state.remoteApprovals.find((item) => item.id === id);
+  setBusy(true);
+  try {
+    await updateDoc(doc(db, "remoteCheckInApprovals", id), {
+      status,
+      reason: existing?.reason || "Reviewed by administrator",
+      reviewedBy: state.user.uid,
+      reviewedAt: serverTimestamp()
+    });
+    await audit(`remoteApproval.${status}`, "remoteCheckInApproval", id, { status });
+    showToast(status === "approved" ? "Remote check-in/out approved." : "Remote check-in/out rejected/revoked.");
+    await loadWorkspace();
+    state.page = "requests";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function submitRemoteRequest(event) {
+  event.preventDefault();
+  if (state.admin || !state.profile) return;
+  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const date = values.date || todayKey();
+  const reason = (values.reason || "").trim().slice(0, 300);
+  if (!reason) {
+    showToast("Enter a reason or work site location.", "error");
+    return;
+  }
+  await createRemoteApprovalRequest(date, reason);
+}
+
+async function quickRequestRemoteToday() {
+  if (state.admin || !state.profile) return;
+  const reason = window.prompt("Reason / work site location (e.g. Modular kitchen fitting at client home):", "On-site home visit / client fitting");
+  if (reason === null) return;
+  const trimmed = reason.trim().slice(0, 300);
+  if (!trimmed) {
+    showToast("Enter a reason to request remote approval.", "error");
+    return;
+  }
+  await createRemoteApprovalRequest(todayKey(), trimmed);
+}
+
+async function createRemoteApprovalRequest(date, reason) {
+  const id = `${state.user.uid}_${date}`;
+  const existing = remoteApprovalFor(state.user.uid, date);
+  if (existing?.status === "approved") {
+    showToast("Remote check-in/out is already approved for this date.");
+    return;
+  }
+  if (existing?.status === "pending") {
+    showToast("Your request is already pending Admin approval.");
+    return;
+  }
+  setBusy(true);
+  try {
+    await setDoc(doc(db, "remoteCheckInApprovals", id), {
+      uid: state.user.uid,
+      employeeName: state.profile.fullName,
+      department: state.profile.department,
+      date,
+      reason,
+      status: "pending",
+      createdBy: state.user.uid,
+      createdAt: serverTimestamp(),
+      reviewedBy: null,
+      reviewedAt: null
+    });
+    showToast("Remote approval request sent to Admin.");
+    await loadWorkspace();
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
 }
 
 async function approveAllOvertime() {
@@ -4560,7 +4907,17 @@ async function checkIn() {
   const workDate = factoryLocalTime(now).date;
   const attendanceRef = doc(db, "attendance", recordId);
   try {
+    const { geofence, remoteApproved, strict } = await liveCheckGeofenceContext(state.user.uid, workDate);
     const locationResult = await getOptionalCheckinLocation();
+    if (strict && !remoteApproved) {
+      if (!locationResult.location) {
+        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 100)}m of the factory. Enable Location permission or tap Request Remote Approval.`);
+      }
+      const geo = evaluateGeofence(locationResult.location, geofence);
+      if (geo && !geo.inside) {
+        throw new Error(`You are ${geo.distanceMeters}m away from the factory (limit: ${geo.radiusMeters}m). Check-in is allowed only inside ${geo.radiusMeters}m or with Admin remote approval.`);
+      }
+    }
     const created = await runTransaction(db, async (transaction) => {
       const existing = await transaction.get(attendanceRef);
       if (existing.exists()) return false;
@@ -4574,6 +4931,7 @@ async function checkIn() {
         checkIn: serverTimestamp(), checkOut: null, createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
+      if (remoteApproved) attendanceRecord.remoteOverride = true;
       if (locationResult.location) {
         attendanceRecord.location = locationResult.location;
         attendanceRecord.locationCapturedAt = serverTimestamp();
@@ -4597,11 +4955,13 @@ async function checkIn() {
         state.language
       );
     }
-    showToast(locationResult.message
-      ? `${lateNow ? "Late check-in recorded." : `Checked in${shift ? ` for ${shift.name}` : ""}.`} ${locationResult.message}`
-      : lateNow
-      ? "Late check-in recorded."
-      : `Checked in${shift ? ` for ${shift.name}` : ""}.`);
+    showToast(remoteApproved
+      ? `${lateNow ? "Late check-in recorded." : `Checked in${shift ? ` for ${shift.name}` : ""}.`} (Remote Approved)`
+      : locationResult.message
+        ? `${lateNow ? "Late check-in recorded." : `Checked in${shift ? ` for ${shift.name}` : ""}.`} ${locationResult.message}`
+        : lateNow
+          ? "Late check-in recorded."
+          : `Checked in${shift ? ` for ${shift.name}` : ""}.`);
   } catch (error) {
     showToast(errorMessage(error), "error");
   } finally {
@@ -4636,11 +4996,30 @@ async function checkOut() {
     button.textContent = translateText("Please wait…");
   }
   try {
+    const todayDate = factoryLocalTime().date;
+    const recordWorkDate = record.workDate || attendanceDate(record);
+    const { geofence, remoteApproved, strict } = await liveCheckGeofenceContext(state.user.uid, todayDate, recordWorkDate);
+    const locationResult = await getOptionalCheckinLocation();
+    if (strict && !remoteApproved) {
+      if (!locationResult.location) {
+        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 100)}m of the factory to check out. Enable Location or tap Request Remote Approval.`);
+      }
+      const geo = evaluateGeofence(locationResult.location, geofence);
+      if (geo && !geo.inside) {
+        throw new Error(`You are ${geo.distanceMeters}m away from the factory (limit: ${geo.radiusMeters}m). Check-out is allowed only inside ${geo.radiusMeters}m or with Admin remote approval.`);
+      }
+    }
     const attendanceRef = doc(db, "attendance", record.id);
     const checkedOut = await runTransaction(db, async (transaction) => {
       const current = await transaction.get(attendanceRef);
       if (!current.exists() || !current.data().checkIn || current.data().checkOut) return false;
-      transaction.update(attendanceRef, { checkOut: serverTimestamp(), updatedAt: serverTimestamp() });
+      const updates = { checkOut: serverTimestamp(), updatedAt: serverTimestamp() };
+      if (remoteApproved) updates.checkOutRemoteOverride = true;
+      if (locationResult.location) {
+        updates.checkOutLocation = locationResult.location;
+        updates.checkOutLocationCapturedAt = serverTimestamp();
+      }
+      transaction.update(attendanceRef, updates);
       return true;
     });
     if (!checkedOut) {
@@ -4660,8 +5039,10 @@ async function checkOut() {
       );
     }
     showToast(overtime
-      ? `Checked out. Overtime recorded: ${formatOvertime(overtime)}.`
-      : "Checked out. Have a great day!");
+      ? `Checked out${remoteApproved ? " (Remote Approved)" : ""}. Overtime recorded: ${formatOvertime(overtime)}.`
+      : remoteApproved
+        ? "Checked out (Remote Approved). Have a great day!"
+        : "Checked out. Have a great day!");
   } catch (error) {
     showToast(error.code === "permission-denied" ? "Check-out was blocked. It may already be recorded." : errorMessage(error), "error");
   } finally {
