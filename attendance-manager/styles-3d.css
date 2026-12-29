@@ -2306,6 +2306,35 @@ html.theme-dark .badge.remote-approved {
   border-bottom: 1px solid var(--line);
 }
 
+/* 1-Tap Phone Notification Opt-In Prompt Banner */
+.push-optin-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(23, 109, 120, 0.30);
+  background: linear-gradient(125deg, rgba(23, 109, 120, 0.10), rgba(200, 138, 75, 0.10));
+}
+.push-optin-banner b {
+  display: block;
+  font-size: 14px;
+  color: var(--text);
+}
+.push-optin-banner small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.push-optin-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 850px) {
   .showroom-controls {
     gap: 7px;

@@ -2,7 +2,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
-const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { logger } = require("firebase-functions");
 
@@ -93,6 +93,128 @@ exports.notifyNewLeaveRequest = onDocumentCreated("leaveRequests/{requestId}", a
     "New leave request",
     `${leave.employeeName} submitted a leave request for ${leave.startDate} to ${leave.endDate}.`
   )));
+});
+
+function formatRupee(amount) {
+  return `₹${Number(amount || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
+
+async function activeEmployeeUids() {
+  const snapshot = await db.collection("users").where("active", "==", true).get();
+  return snapshot.docs.map((docSnap) => docSnap.id);
+}
+
+async function sendBatchNotifications(uids, notificationId, title, body) {
+  const uniqueUids = [...new Set(uids.filter(Boolean))];
+  for (let i = 0; i < uniqueUids.length; i += 25) {
+    const batch = uniqueUids.slice(i, i + 25);
+    const results = await Promise.allSettled(
+      batch.map((uid) => sendToUser(uid, notificationId, title, body))
+    );
+    results.forEach((result, idx) => {
+      if (result.status === "rejected") {
+        logger.warn("Batch notification skipped for user.", {
+          uid: batch[idx],
+          error: result.reason?.message || "unknown"
+        });
+      }
+    });
+  }
+}
+
+exports.notifyNewAnnouncement = onDocumentCreated("announcements/{announcementId}", async (event) => {
+  const announcement = event.data?.data();
+  if (!announcement) return;
+  const recipients = await activeEmployeeUids();
+  const title = announcement.title ? `Announcement: ${String(announcement.title).slice(0, 70)}` : "New Factory Announcement";
+  const body = String(announcement.body || "Check the latest announcement from Aone Sharma Furniture.").slice(0, 200);
+  await sendBatchNotifications(recipients, `ann-${event.params.announcementId}`, title, body);
+});
+
+exports.notifySalarySlip = onDocumentWritten("salarySlips/{slipId}", async (event) => {
+  if (!event.data?.after?.exists) return;
+  const before = event.data.before?.exists ? event.data.before.data() : null;
+  const after = event.data.after.data();
+  if (!after?.uid) return;
+  const beforeStamp = before?.updatedAt?.toMillis?.() || 0;
+  const afterStamp = after?.updatedAt?.toMillis?.() || Date.now();
+  if (before && beforeStamp === afterStamp && before.netPay === after.netPay) return;
+  const action = before ? "updated" : "generated";
+  await sendToUser(
+    after.uid,
+    `slip-${event.params.slipId}-${afterStamp}`,
+    `Salary slip ${action} (${after.month || ""})`,
+    `Your salary slip for ${after.month || "this month"} is ready. Net payable: ${formatRupee(after.netPay)}.`
+  );
+});
+
+exports.notifyAdvanceEntry = onDocumentCreated("advances/{advanceId}", async (event) => {
+  const entry = event.data?.data();
+  if (!entry?.uid) return;
+  const typeLabel = entry.type === "bonus" ? "Bonus / Allowance" : entry.type === "deduction" ? "Deduction" : "Advance / Kharch";
+  await sendToUser(
+    entry.uid,
+    `adv-${event.params.advanceId}`,
+    `${typeLabel} recorded`,
+    `${formatRupee(entry.amount)} recorded for ${entry.month || entry.date || ""}${entry.note ? ` · ${String(entry.note).slice(0, 80)}` : ""}.`
+  );
+});
+
+exports.notifyRemoteApprovalCreated = onDocumentCreated("remoteCheckInApprovals/{approvalId}", async (event) => {
+  const data = event.data?.data();
+  if (!data) return;
+  if (data.status === "approved" && data.uid) {
+    await sendToUser(
+      data.uid,
+      `remote-${event.params.approvalId}-approved`,
+      "Remote check-in approved",
+      `You can check in and check out from any location on ${data.date}.`
+    );
+  } else if (data.status === "pending") {
+    const admins = await adminUids();
+    await sendBatchNotifications(
+      admins,
+      `remote-${event.params.approvalId}-requested`,
+      "Remote check-in request",
+      `${data.employeeName || "Employee"} requested remote check-in/out for ${data.date}: ${String(data.reason || "").slice(0, 120)}.`
+    );
+  }
+});
+
+exports.notifyRemoteApprovalDecision = onDocumentUpdated("remoteCheckInApprovals/{approvalId}", async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!after?.uid || !["approved", "rejected"].includes(after.status)) return;
+  if (before?.status === after.status && before?.reviewedAt?.toMillis?.() === after?.reviewedAt?.toMillis?.()) return;
+  const decision = after.status === "approved" ? "approved" : "rejected/revoked";
+  await sendToUser(
+    after.uid,
+    `remote-${event.params.approvalId}-${after.status}-${after.reviewedAt?.toMillis?.() || Date.now()}`,
+    `Remote check-in ${decision}`,
+    `Your remote check-in/out permission for ${after.date} was ${decision}.`
+  );
+});
+
+exports.notifySupportMessage = onDocumentCreated("supportChats/{uid}/messages/{messageId}", async (event) => {
+  const message = event.data?.data();
+  if (!message) return;
+  const snippet = String(message.text || "New support message.").slice(0, 140);
+  if (message.senderRole === "admin") {
+    await sendToUser(
+      event.params.uid,
+      `support-${event.params.messageId}`,
+      "Reply from Aone Sharma Furniture Support",
+      snippet
+    );
+  } else {
+    const admins = await adminUids();
+    await sendBatchNotifications(
+      admins,
+      `support-${event.params.messageId}`,
+      `Support message from ${message.senderName || "Employee"}`,
+      snippet
+    );
+  }
 });
 
 exports.notifyLeaveDecision = onDocumentUpdated("leaveRequests/{requestId}", async (event) => {

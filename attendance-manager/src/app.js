@@ -242,6 +242,8 @@ let notificationsUnsubscribe = null;
 let notificationsListenerUid = "";
 let leaveUpdatesUnsubscribe = null;
 let leaveUpdatesListenerKey = "";
+let broadcastUnsubscribes = [];
+let broadcastListenerKey = "";
 let supportChatsUnsubscribe = null;
 let supportMessagesUnsubscribe = null;
 let supportMessagesListenerChatId = "";
@@ -772,7 +774,11 @@ const hindiTranslations = {
   "Remote approval requested — waiting for Admin": "रिमोट मंज़ूरी भेजी गई — एडमिन की पुष्टि का इंतज़ार",
   "Factory location not set yet": "फ़ैक्टरी लोकेशन अभी सेट नहीं है",
   "Remote Approved": "रिमोट स्वीकृत",
-  "Revoke": "रद्द करें"
+  "Revoke": "रद्द करें",
+  "Turn on phone alerts": "फ़ोन अलर्ट चालू करें",
+  "Get instant notifications for announcements, salary slips, advances & remote approvals.": "घोषणाएँ, सैलरी स्लिप, एडवांस और रिमोट मंज़ूरी के तुरंत नोटिफिकेशन पाएँ।",
+  "Enable alerts": "अलर्ट चालू करें",
+  "Not now": "अभी नहीं"
 };
 const translationMap = new Map(Object.entries(hindiTranslations));
 const phraseTranslationEntries = Object.entries(hindiTranslations)
@@ -1950,6 +1956,7 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
   }
   subscribeNotifications();
   subscribeLeaveUpdates();
+  subscribeBroadcastAndPayrollUpdates();
   subscribeSupportChats();
   startShiftReminderTimer();
   renderWorkspace();
@@ -2052,6 +2059,35 @@ function saveLocalNotifications() {
   }
 }
 
+async function showDeviceNotification(id, title, body) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const options = {
+      body,
+      icon: "/icons/aone-192.png",
+      badge: "/icons/aone-192.png",
+      tag: id || "aone-update",
+      renotify: true,
+      vibrate: [120, 60, 120],
+      data: { url: "/" }
+    };
+    if (appServiceWorkerRegistration?.showNotification) {
+      await appServiceWorkerRegistration.showNotification(title, options);
+    } else if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.showNotification) {
+        await reg.showNotification(title, options);
+        return;
+      }
+      new Notification(title, { body, icon: "/icons/aone-192.png", tag: options.tag });
+    } else {
+      new Notification(title, { body, icon: "/icons/aone-192.png", tag: options.tag });
+    }
+  } catch (error) {
+    console.warn("Native notification could not be shown.", error);
+  }
+}
+
 function addLocalNotification(id, title, body) {
   if (state.liveNotifications.some((item) => item.id === id) || state.notifications.some((item) => item.id === id)) return;
   const notification = { id, title, body, createdAt: new Date(), readAt: null };
@@ -2059,13 +2095,145 @@ function addLocalNotification(id, title, body) {
   state.liveNotifications = state.liveNotifications.slice(0, 40);
   saveLocalNotifications();
   showToast(`${title}: ${body}`);
+  showDeviceNotification(id, title, body);
   if (state.page === "notifications") renderWorkspace();
   else {
     const button = document.querySelector('[data-page="notifications"]');
-    if (button && !button.querySelector(".nav-count")) {
-      button.insertAdjacentHTML("beforeend", `<span class="nav-count">${unreadNotifications()}</span>`);
+    if (button) {
+      const count = unreadNotifications();
+      const existingBadge = button.querySelector(".nav-count");
+      if (existingBadge) existingBadge.textContent = String(count);
+      else if (count > 0) button.insertAdjacentHTML("beforeend", `<span class="nav-count">${count}</span>`);
     }
   }
+}
+
+function stopBroadcastListeners() {
+  for (const unsub of broadcastUnsubscribes) {
+    try { unsub(); } catch {}
+  }
+  broadcastUnsubscribes = [];
+  broadcastListenerKey = "";
+}
+
+function subscribeBroadcastAndPayrollUpdates() {
+  const uid = state.user?.uid;
+  if (!uid) return;
+  const listenerKey = `${uid}:${state.admin}`;
+  if (broadcastListenerKey === listenerKey) return;
+  stopBroadcastListeners();
+  broadcastListenerKey = listenerKey;
+
+  if (!state.admin) {
+    // 1. Live Announcements -> all active employees
+    let annInit = true;
+    const annQ = query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(15));
+    broadcastUnsubscribes.push(onSnapshot(annQ, (snapshot) => {
+      if (!annInit) {
+        for (const change of snapshot.docChanges()) {
+          if (change.type !== "added") continue;
+          const item = { id: change.doc.id, ...change.doc.data() };
+          addLocalNotification(
+            `ann-${item.id}`,
+            item.title ? `Announcement: ${String(item.title).slice(0, 60)}` : "New Factory Announcement",
+            String(item.body || "New update from Aone Sharma Furniture.").slice(0, 180)
+          );
+        }
+      }
+      const wasInit = annInit;
+      annInit = false;
+      state.announcements = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      if (!wasInit && (state.page === "announcements" || state.page === "overview")) renderWorkspace();
+    }, (error) => console.warn("Live announcement listener failed.", error)));
+
+    // 2. Live Salary Slips -> specific employee
+    let slipInit = true;
+    const slipStamps = new Map(state.salarySlips.map((s) => [s.id, s.updatedAt?.toMillis?.() || 0]));
+    const slipQ = query(collection(db, "salarySlips"), where("uid", "==", uid));
+    broadcastUnsubscribes.push(onSnapshot(slipQ, (snapshot) => {
+      if (!slipInit) {
+        for (const change of snapshot.docChanges()) {
+          if (change.type === "removed") continue;
+          const slip = { id: change.doc.id, ...change.doc.data() };
+          const stamp = slip.updatedAt?.toMillis?.() || Date.now();
+          if (slipStamps.get(slip.id) === stamp) continue;
+          slipStamps.set(slip.id, stamp);
+          addLocalNotification(
+            `slip-${slip.id}-${stamp}`,
+            `Salary slip ${change.type === "added" ? "generated" : "updated"} (${slip.month || ""})`,
+            `Net payable: ${rupee(slip.netPay)}. Open Salary slips to view or print.`
+          );
+        }
+      }
+      const wasInit = slipInit;
+      slipInit = false;
+      state.salarySlips = snapshot.docs
+        .map((item) => ({ id: item.id, ...item.data() }))
+        .sort((a, b) => String(b.month || "").localeCompare(String(a.month || "")));
+      if (!wasInit && state.page === "salary") renderWorkspace();
+    }, (error) => console.warn("Live salary slip listener failed.", error)));
+
+    // 3. Live Advances / Bonus / Deductions -> specific employee
+    let advInit = true;
+    const advQ = query(collection(db, "advances"), where("uid", "==", uid));
+    broadcastUnsubscribes.push(onSnapshot(advQ, (snapshot) => {
+      if (!advInit) {
+        for (const change of snapshot.docChanges()) {
+          if (change.type !== "added") continue;
+          const entry = { id: change.doc.id, ...change.doc.data() };
+          const label = entry.type === "bonus" ? "Bonus / Allowance" : entry.type === "deduction" ? "Deduction" : "Advance / Kharch";
+          addLocalNotification(
+            `adv-${entry.id}`,
+            `${label} recorded`,
+            `${rupee(entry.amount)} for ${entry.month || entry.date || ""}${entry.note ? ` · ${entry.note}` : ""}`
+          );
+        }
+      }
+      const wasInit = advInit;
+      advInit = false;
+      state.advances = snapshot.docs
+        .map((item) => ({ id: item.id, ...item.data() }))
+        .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+      if (!wasInit && state.page === "salary") renderWorkspace();
+    }, (error) => console.warn("Live advance listener failed.", error)));
+  }
+
+  // 4. Live Remote Check-in/Out Approvals -> employee & admin
+  let remInit = true;
+  const remStatuses = new Map(state.remoteApprovals.map((item) => [item.id, item.status]));
+  const remQ = state.admin
+    ? query(collection(db, "remoteCheckInApprovals"), orderBy("date", "desc"), limit(100))
+    : query(collection(db, "remoteCheckInApprovals"), where("uid", "==", uid));
+  broadcastUnsubscribes.push(onSnapshot(remQ, (snapshot) => {
+    if (!remInit) {
+      for (const change of snapshot.docChanges()) {
+        if (change.type === "removed") continue;
+        const item = { id: change.doc.id, ...change.doc.data() };
+        const prevStatus = remStatuses.get(item.id);
+        remStatuses.set(item.id, item.status);
+        if (state.admin && change.type === "added" && item.status === "pending") {
+          addLocalNotification(
+            `remote-${item.id}-requested`,
+            "Remote check-in request",
+            `${item.employeeName || "Employee"} requested remote check-in/out for ${item.date}.`
+          );
+        } else if (!state.admin && item.status !== prevStatus && ["approved", "rejected"].includes(item.status)) {
+          const decision = item.status === "approved" ? "approved" : "rejected/revoked";
+          addLocalNotification(
+            `remote-${item.id}-${item.status}-${item.reviewedAt?.toMillis?.() || Date.now()}`,
+            `Remote check-in ${decision}`,
+            `Your remote check-in/out permission for ${item.date} was ${decision}.`
+          );
+        }
+      }
+    }
+    const wasInit = remInit;
+    remInit = false;
+    state.remoteApprovals = snapshot.docs
+      .map((item) => ({ id: item.id, ...item.data() }))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    if (!wasInit && (state.page === "requests" || state.page === "overview")) renderWorkspace();
+  }, (error) => console.warn("Live remote approval listener failed.", error)));
 }
 
 function subscribeLeaveUpdates() {
@@ -2609,7 +2777,11 @@ function employeeOverview() {
   const locationNote = strictFence && todayRemote?.status !== "approved"
     ? `GPS required (${fenceRadius}m factory limit unless Admin approves remote).`
     : "Location is optional. If allowed, your check-in location is saved for attendance review.";
+  const pushOptInBanner = ("Notification" in window && Notification.permission === "default" && localStorage.getItem("aone-push-prompt-dismissed") !== "1")
+    ? `<section class="panel push-optin-banner"><div><b>Turn on phone alerts</b><small>Get instant notifications for announcements, salary slips, advances &amp; remote approvals.</small></div><div class="push-optin-actions"><button type="button" class="button primary small" id="quick-enable-notifications">Enable alerts</button><button type="button" class="button outline small" id="dismiss-push-prompt">Not now</button></div></section>`
+    : "";
   return `${headerBlock("EMPLOYEE WORKSPACE", `Good morning, ${escapeHtml(state.profile.fullName.split(" ")[0])}.`, `${dateLabel(today)} · ${escapeHtml(state.profile.department)} department`)}
+    ${pushOptInBanner}
     <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift?.name || "Shift not assigned")}</h2><p>${shift ? `<span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))}</span> · ${Number(shift.graceMinutes || 0)} min grace period` : "Contact your administrator to configure your shift."}</p></div><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div><div class="shift-clock">◷</div></div>
     <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Present</span><span class="stat-icon blue">▦</span></div><strong>${monthlySummary.present}</strong><small>Days this month</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">◷</span></div><strong>${monthlySummary.late}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Approved leave</span><span class="stat-icon green">✓</span></div><strong>${monthlySummary.leaveDays}</strong><small>Workdays this month</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon blue">◷</span></div><strong>${formatOvertime(monthlySummary.overtime)}</strong><small>Recorded this month</small></article></div>
     <section class="panel monthly-overview-panel"><div class="panel-heading"><div><h2>This month's calendar</h2><p>Daily attendance status · ${escapeHtml(today.slice(0, 7))}</p></div><button class="link-button" data-goto="attendance">Full attendance →</button></div>${attendanceCalendar(today.slice(0, 7), monthlySummary.records, state.profile, state.leaves)}</section>
@@ -2914,43 +3086,51 @@ function shiftSwapCard(item) {
 
 function notificationsPage() {
   const permissionText = state.notificationPermission === "granted"
-    ? "Notifications are enabled on this device."
+    ? (state.notificationPushEnabled
+      ? "Background phone push & in-app alerts are enabled on this device."
+      : "In-app & open-app phone alerts are enabled on this device.")
     : state.notificationPermission === "denied"
       ? "Notifications are blocked in browser settings."
-      : "Enable notifications to receive shift reminders and leave updates.";
+      : "Enable notifications to receive announcements, salary slips, advances, remote approvals, leave updates and shift reminders.";
   const setupNotice = state.notificationSetupError || appServiceWorkerError;
-  return `${headerBlock("UPDATES & REMINDERS", "Your notifications", "Leave request updates and shift start/end reminders.") }
+  const canEnable = !state.notificationPushEnabled && state.notificationPermission !== "denied" && (state.notificationPermission !== "granted" || Boolean(firebaseVapidKey));
+  return `${headerBlock("UPDATES & REMINDERS", "Your notifications", "Announcements, salary slips, advances, remote approvals, leave updates and shift reminders.") }
     <section class="panel notification-settings">
       <div><b>Phone notifications</b><p>${escapeHtml(permissionText)}</p></div>
       <div class="notification-actions">
-        <button class="button primary" id="enable-notifications" ${state.notificationPushEnabled ? "disabled" : ""}>${state.notificationPushEnabled ? "Notifications are enabled on this device." : "Enable phone notifications"}</button>
-        ${state.notificationPushEnabled ? `<button class="button outline" id="disable-notifications">Turn off this device</button>` : ""}
+        <button class="button primary" id="enable-notifications" ${!canEnable ? "disabled" : ""}>${state.notificationPushEnabled ? "Background push enabled" : state.notificationPermission === "granted" && !firebaseVapidKey ? "Open-app alerts ON" : "Enable phone notifications"}</button>
+        ${state.notificationPushEnabled ? `<button class="button outline" id="disable-notifications">Turn off background push</button>` : ""}
       </div>
       ${setupNotice ? `<div class="notice ${state.notificationSetupError ? "error" : "info"}" role="status">${escapeHtml(setupNotice)}</div>` : ""}
-      ${!firebaseVapidKey ? `<p class="notification-setup-note">Push setup is not finished: the administrator must add the Firebase Web Push key in <code>firebase-config-public.js</code>, then deploy Firebase Functions and Firestore rules.</p>` : ""}
-      <p class="notification-setup-note">Shift reminders work while you are signed in with the app open. Phone alerts while it is closed need the Firebase push setup shown below.</p>
+      ${!firebaseVapidKey ? `<p class="notification-setup-note">Open-app alerts work immediately once allowed! For notifications when the installed app is completely <b>closed</b>, the administrator needs to add the Firebase Web Push (VAPID) key in <code>firebase-config-public.js</code> and deploy Firebase Cloud Functions (Blaze plan free tier).</p>` : ""}
     </section>
     <section class="panel notification-list"><div class="panel-heading"><div><h2>Recent updates</h2><p>${unreadNotifications()} unread</p></div></div>
-      ${notificationsForDisplay().length ? notificationsForDisplay().map((item) => `<article class="notification-item ${item.readAt ? "read" : "unread"}"><span class="notification-dot"></span><div><b>${escapeHtml(item.title || "Update")}</b><p>${escapeHtml(item.body || "")}</p><small>${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : item.createdAt?.toLocaleString?.() || "Just now"}</small></div>${!item.readAt ? `<button class="link-button" data-mark-read="${escapeHtml(item.id)}">Mark read</button>` : ""}</article>`).join("") : emptyState("No notifications yet.", "Leave updates and shift reminders will appear here.", icons.bell)}
+      ${notificationsForDisplay().length ? notificationsForDisplay().map((item) => `<article class="notification-item ${item.readAt ? "read" : "unread"}"><span class="notification-dot"></span><div><b>${escapeHtml(item.title || "Update")}</b><p>${escapeHtml(item.body || "")}</p><small>${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : item.createdAt?.toLocaleString?.() || "Just now"}</small></div>${!item.readAt ? `<button class="link-button" data-mark-read="${escapeHtml(item.id)}">Mark read</button>` : ""}</article>`).join("") : emptyState("No notifications yet.", "Announcements, salary slips, leave updates and shift reminders will appear here.", icons.bell)}
     </section>`;
 }
 
 async function enableDeviceNotifications() {
-  if (!firebaseVapidKey) {
-    state.notificationSetupError = "Set up Firebase Web Push key before enabling notifications.";
-    renderWorkspace();
-    return;
-  }
   state.notificationSetupError = "";
   try {
     if (!("Notification" in window)) {
-      throw new Error("Push notifications are not supported by this browser.");
+      throw new Error("Notifications are not supported by this browser.");
     }
     const permission = await Notification.requestPermission();
     state.notificationPermission = permission;
-    if (permission !== "granted") throw new Error("Enable browser notifications first.");
+    if (permission !== "granted") {
+      throw new Error("Notification permission was not granted. Enable it in browser/app settings.");
+    }
+    if (!firebaseVapidKey) {
+      state.notificationSetupError = "In-app & open-app alerts are ON! For alerts while the app is fully closed, add the Firebase Web Push (VAPID) key and deploy Cloud Functions.";
+      showToast("Phone alerts enabled while app is open.");
+      showDeviceNotification("aone-alerts-enabled", "Aone Sharma Furniture", "Notifications enabled! You'll get announcements, salary slips & updates.");
+      renderWorkspace();
+      return;
+    }
     if (!(await isSupported())) {
-      throw new Error("Push notifications are not supported by this browser.");
+      showToast("Browser alerts enabled. Background push is not supported on this device.");
+      renderWorkspace();
+      return;
     }
     const registration = appServiceWorkerRegistration || await navigator.serviceWorker.ready;
     const messaging = getMessaging(app);
@@ -2971,10 +3151,11 @@ async function enableDeviceNotifications() {
     state.notificationSetupError = "";
     foregroundMessageUnsubscribe?.();
     foregroundMessageUnsubscribe = onMessage(messaging, (payload) => {
-      const { title = "Aone Sharma Furniture", body = "You have an attendance update." } = payload.data || {};
-      showToast(`${title}: ${body}`);
+      const { title = "Aone Sharma Furniture", body = "You have an attendance update.", notificationId } = payload.data || {};
+      addLocalNotification(notificationId || `push-${Date.now()}`, title, body);
     });
-    showToast("Notifications enabled on this device.");
+    showToast("Background phone push notifications enabled!");
+    showDeviceNotification("aone-push-enabled", "Aone Sharma Furniture", "Phone push notifications are now active on this device.");
     renderWorkspace();
   } catch (error) {
     state.notificationSetupError = errorMessage(error);
@@ -3501,6 +3682,11 @@ function bindPageActions() {
   document.querySelector("#checkout")?.addEventListener("click", checkOut);
   document.querySelector("#attendance-month")?.addEventListener("change", filterPersonalHistory);
   document.querySelector("#enable-notifications")?.addEventListener("click", enableDeviceNotifications);
+  document.querySelector("#quick-enable-notifications")?.addEventListener("click", enableDeviceNotifications);
+  document.querySelector("#dismiss-push-prompt")?.addEventListener("click", () => {
+    localStorage.setItem("aone-push-prompt-dismissed", "1");
+    document.querySelector(".push-optin-banner")?.remove();
+  });
   document.querySelector("#disable-notifications")?.addEventListener("click", disableDeviceNotifications);
   document.querySelector("#install-app")?.addEventListener("click", installAttendanceApp);
   document.querySelector("#refresh-dashboard")?.addEventListener("click", () => window.location.reload());
@@ -5082,6 +5268,7 @@ if (isFirebaseConfigured) {
       leaveUpdatesUnsubscribe?.();
       leaveUpdatesUnsubscribe = null;
       leaveUpdatesListenerKey = "";
+      stopBroadcastListeners();
       stopSupportListeners();
       state.supportChats = [];
       state.supportMessages = [];

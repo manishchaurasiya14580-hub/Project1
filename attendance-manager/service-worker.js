@@ -4,7 +4,7 @@ importScripts(
   "/firebase-config-public.js"
 );
 
-const CACHE_NAME = "aone-attendance-shell-v22";
+const CACHE_NAME = "aone-attendance-shell-v23";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -27,11 +27,19 @@ try {
   firebase.initializeApp(globalThis.aoneFirebaseConfig);
   messaging = firebase.messaging();
   messaging.onBackgroundMessage((payload) => {
-    const { title = "Aone Sharma Furniture", body = "You have an attendance update.", url = "/" } = payload.data || {};
+    const {
+      title = "Aone Sharma Furniture",
+      body = "You have an attendance update.",
+      url = "/",
+      notificationId = "aone-update"
+    } = payload.data || {};
     self.registration.showNotification(title, {
       body,
       icon: "/icons/aone-192.png",
       badge: "/icons/aone-192.png",
+      tag: notificationId,
+      renotify: true,
+      vibrate: [120, 60, 120],
       data: { url }
     });
   });
