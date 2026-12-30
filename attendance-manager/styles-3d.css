@@ -2788,6 +2788,58 @@ html.theme-dark .checkin-error-links a {
   color: #7ee3da;
 }
 
+/* Shift Diagnostic Box inside Employee Hero & Bulk Assign Bar in Admin Employees */
+.shift-diag-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 12px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(230, 180, 117, 0.44);
+  background: rgba(9, 25, 29, 0.56);
+  color: #f4efe6;
+  font-size: 11px;
+  line-height: 1.45;
+  max-width: 520px;
+}
+.shift-diag-box b {
+  color: #f3d29e;
+  word-break: break-all;
+}
+.shift-diag-box .button {
+  margin-top: 4px;
+}
+.unassigned-shift-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 18px;
+  border-color: rgba(200, 138, 75, 0.44) !important;
+  background: linear-gradient(125deg, rgba(254, 243, 199, 0.55), rgba(255, 255, 255, 0.90)) !important;
+}
+html.theme-dark .unassigned-shift-bar {
+  background: linear-gradient(125deg, rgba(120, 74, 20, 0.36), rgba(18, 34, 39, 0.88)) !important;
+}
+.unassigned-shift-bar b {
+  display: block;
+  font-size: 14px;
+  color: var(--text);
+}
+.unassigned-shift-bar small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.bulk-assign-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (max-width: 850px) {
   .showroom-controls {
     gap: 7px;

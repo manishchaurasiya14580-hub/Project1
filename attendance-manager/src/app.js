@@ -2848,9 +2848,16 @@ function employeeOverview() {
   const pushOptInBanner = ("Notification" in window && Notification.permission === "default" && localStorage.getItem("aone-push-prompt-dismissed") !== "1")
     ? `<section class="panel push-optin-banner"><div><b>Turn on phone alerts</b><small>Get instant notifications for announcements, salary slips, advances &amp; remote approvals.</small></div><div class="push-optin-actions"><button type="button" class="button primary small" id="quick-enable-notifications">Enable alerts</button><button type="button" class="button outline small" id="dismiss-push-prompt">Not now</button></div></section>`
     : "";
+  const shiftDiag = !shift
+    ? `<div class="shift-diag-box">
+        <small>Account: <b>${escapeHtml(state.user?.email || "—")}</b> · ID: <b>${escapeHtml(state.profile?.employeeId || "—")}</b></small>
+        <small>Stored shiftId: <b>${escapeHtml(state.profile?.shiftId || "(empty)")}</b> · Effective: <b>${escapeHtml(state.effectiveShiftId || "(empty)")}</b> · Shifts loaded: <b>${state.shifts.length}</b></small>
+        <button type="button" class="button small outline" id="refresh-shift-status">${icons.refresh}<span>Refresh Shift Status</span></button>
+      </div>`
+    : "";
   return `${headerBlock("EMPLOYEE WORKSPACE", `Good morning, ${escapeHtml(state.profile.fullName.split(" ")[0])}.`, `${dateLabel(today)} · ${escapeHtml(state.profile.department)} department`)}
     ${pushOptInBanner}
-    <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift?.name || "Shift not assigned")}</h2><p>${shift ? `<span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))}</span> · ${Number(shift.graceMinutes || 0)} min grace period` : "Contact your administrator to configure your shift."}</p></div><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div><div class="shift-clock">${icons.clock}</div></div>
+    <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift?.name || "Shift not assigned")}</h2><p>${shift ? `<span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))}</span> · ${Number(shift.graceMinutes || 0)} min grace period` : "Contact your administrator to configure your shift."}</p>${shiftDiag}</div><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div><div class="shift-clock">${icons.clock}</div></div>
     <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Present</span><span class="stat-icon blue">${icons.grid}</span></div><strong>${monthlySummary.present}</strong><small>Days this month</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">${icons.clock}</span></div><strong>${monthlySummary.late}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Approved leave</span><span class="stat-icon green">${icons.check}</span></div><strong>${monthlySummary.leaveDays}</strong><small>Workdays this month</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon blue">${icons.clock}</span></div><strong>${formatOvertime(monthlySummary.overtime)}</strong><small>Recorded this month</small></article></div>
     <section class="panel monthly-overview-panel"><div class="panel-heading"><div><h2>This month's calendar</h2><p>Daily attendance status · ${escapeHtml(today.slice(0, 7))}</p></div><button class="link-button" data-goto="attendance"><span>Full attendance</span>${icons.arrowRight}</button></div>${attendanceCalendar(today.slice(0, 7), monthlySummary.records, state.profile, state.leaves)}</section>
     ${announcementPreview()}
@@ -2904,7 +2911,23 @@ function attendanceTable(records, employee = null) {
 function employeesPage() {
   if (!state.admin && !state.manager) return "";
   const active = directoryEmployees().filter((employee) => employee.active);
+  const unassignedActive = state.admin ? active.filter((emp) => !selectedShift(emp.shiftId)) : [];
+  const bulkAssignBar = unassignedActive.length && state.shifts.length
+    ? `<section class="panel unassigned-shift-bar">
+        <div>
+          <b>${unassignedActive.length} active employee(s) have no valid shift assigned</b>
+          <small>${unassignedActive.slice(0, 4).map((e) => escapeHtml(e.fullName)).join(", ")}${unassignedActive.length > 4 ? ` +${unassignedActive.length - 4} more` : ""}</small>
+        </div>
+        <form id="bulk-assign-shift-form" class="bulk-assign-form">
+          <select name="shiftId" class="select-control" required aria-label="Choose shift for unassigned employees">
+            ${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}
+          </select>
+          <button type="submit" class="button primary small">Assign to all unassigned</button>
+        </form>
+      </section>`
+    : "";
   return `${headerBlock(state.admin ? "PEOPLE DIRECTORY" : "DEPARTMENT TEAM", state.manager ? state.profile.department : "Employees", state.admin ? "Manage employee records, roles and emergency contact access." : "View active team members in your assigned department.", "")}
+    ${bulkAssignBar}
     <section class="panel directory-panel"><div class="directory-toolbar"><div class="search-field"><span class="search-ico" aria-hidden="true">${icons.search}</span><input id="employee-search" placeholder="Search name, ID, department…" aria-label="Search employees"></div><select id="employee-status" class="select-control" aria-label="Employee status"><option value="active">Active employees (${active.length})</option><option value="inactive">Inactive employees</option><option value="all">All employees</option></select><select id="employee-department" class="select-control" aria-label="Department"><option value="">All departments</option>${[...new Set(state.employees.map((item) => item.department).filter(Boolean))].sort().map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}</select><select id="employee-shift" class="select-control" aria-label="Shift"><option value="">All shifts</option>${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></div>
       <div id="employees-table">${employeeDirectory(directoryEmployees())}</div>
     </section>
@@ -3673,7 +3696,7 @@ function profilePage() {
   const contact = state.emergencyContacts.find((item) => item.id === state.user.uid) || {};
   return `${headerBlock("YOUR DETAILS", "My profile", "Your employee information is managed by your factory administrator.", `<button type="button" class="button outline" id="print-my-id-card">${icons.download} Print ID Card</button>`)}
     <section class="panel profile-card"><div class="profile-hero">${avatarMarkup(profile.fullName, profile.photoURL || state.user?.photoURL || "", "profile-avatar")}<div><h2>${escapeHtml(profile.fullName)}</h2><p>${escapeHtml(profile.designation)} · ${escapeHtml(profile.department)}</p></div>${badge(profile.active ? "Active" : "Inactive")}</div>
-    <div class="profile-details"><div><small>EMPLOYEE ID</small><b>${escapeHtml(profile.employeeId)}</b></div><div><small>WORK EMAIL</small><b>${escapeHtml(profile.email)}</b></div><div><small>DEPARTMENT</small><b>${escapeHtml(profile.department)}</b></div><div><small>SHIFT TODAY</small><b>${escapeHtml(selectedShift(state.effectiveShiftId || profile.shiftId)?.name || "Not assigned")}</b></div><div><small>JOINING DATE</small><b>${dateLabel(profile.joiningDate)}</b></div></div></section>
+    <div class="profile-details"><div><small>EMPLOYEE ID</small><b>${escapeHtml(profile.employeeId)}</b></div><div><small>WORK EMAIL</small><b>${escapeHtml(profile.email)}</b></div><div><small>DEPARTMENT</small><b>${escapeHtml(profile.department)}</b></div><div><small>SHIFT TODAY</small><b>${escapeHtml(employeeShift(profile)?.name || "Not assigned")}</b></div><div><small>JOINING DATE</small><b>${dateLabel(profile.joiningDate)}</b></div></div></section>
     <section class="panel request-form-panel"><h2>Emergency contact</h2><p>This information is private to you and factory administrators.</p><form id="emergency-contact-form" class="form-grid"><label>Contact name<input name="name" required maxlength="90" value="${escapeHtml(contact.name || "")}"></label><label>Relationship<input name="relationship" required maxlength="40" value="${escapeHtml(contact.relationship || "")}"></label><label>Phone number<input name="phone" type="tel" required maxlength="25" pattern="[+0-9() .-]{7,25}" value="${escapeHtml(contact.phone || "")}"></label><div class="field-full"><button class="button primary" type="submit">Save emergency contact</button></div></form></section>`;
 }
 
@@ -3702,6 +3725,8 @@ function bindPageActions() {
   }));
   document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
   document.querySelector("#employee-form")?.addEventListener("submit", saveEmployee);
+  document.querySelector("#bulk-assign-shift-form")?.addEventListener("submit", bulkAssignShiftToUnassigned);
+  document.querySelector("#refresh-shift-status")?.addEventListener("click", refreshEmployeeShiftLive);
   document.querySelector("#employee-search")?.addEventListener("input", filterEmployees);
   document.querySelector("#employee-status")?.addEventListener("change", filterEmployees);
   document.querySelector("#employee-department")?.addEventListener("change", filterEmployees);
@@ -3831,6 +3856,80 @@ async function audit(action, targetType, targetId, details = {}) {
     department: state.manager ? state.profile.department : "",
     createdAt: serverTimestamp()
   });
+}
+
+async function refreshEmployeeShiftLive({ silent = false } = {}) {
+  if (!state.user || state.admin) return;
+  const workDate = factoryLocalTime().date;
+  const btn = document.querySelector("#refresh-shift-status");
+  if (btn && !silent) btn.disabled = true;
+  try {
+    const prevShiftId = state.profile?.shiftId || "";
+    const prevEff = state.effectiveShiftId || "";
+    const prevShiftsSig = state.shifts.map((s) => `${s.id}:${s.name}`).join("|");
+    const [freshProfileSnap, freshShiftsSnap, freshAssignSnap] = await Promise.all([
+      getDoc(doc(db, "users", state.user.uid)),
+      getDocs(collection(db, "shifts")),
+      getDoc(doc(db, "shiftAssignments", `${state.user.uid}_${workDate}`))
+    ]);
+    state.shifts = freshShiftsSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
+    if (freshProfileSnap.exists()) {
+      state.profile = { id: freshProfileSnap.id, ...freshProfileSnap.data() };
+      state.manager = state.profile.role === "manager";
+    }
+    state.effectiveShiftId = freshAssignSnap.exists()
+      ? freshAssignSnap.data().shiftId
+      : (state.profile?.shiftId || "");
+    const nextShiftsSig = state.shifts.map((s) => `${s.id}:${s.name}`).join("|");
+    const changed = prevShiftId !== (state.profile?.shiftId || "")
+      || prevEff !== state.effectiveShiftId
+      || prevShiftsSig !== nextShiftsSig;
+    const shift = employeeShift(state.profile);
+    if (!silent) {
+      showToast(shift ? `Shift synced: ${shift.name}` : `No matching shift found (stored shiftId: "${state.profile?.shiftId || ""}", shifts loaded: ${state.shifts.length}).`, shift ? "success" : "error");
+    }
+    if (!silent || changed) renderWorkspace();
+  } catch (error) {
+    if (!silent) showToast(`Could not refresh shift: ${errorMessage(error)}`, "error");
+  } finally {
+    if (btn?.isConnected) btn.disabled = false;
+  }
+}
+
+async function bulkAssignShiftToUnassigned(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const shiftId = new FormData(event.currentTarget).get("shiftId");
+  const shift = selectedShift(shiftId);
+  if (!shift) {
+    showToast("Select a valid shift first.", "error");
+    return;
+  }
+  const targets = state.employees.filter((emp) => emp.active && !selectedShift(emp.shiftId));
+  if (!targets.length) {
+    showToast("All active employees already have a valid shift assigned.");
+    return;
+  }
+  if (!window.confirm(`Assign "${shift.name}" to ${targets.length} unassigned employee(s)?`)) return;
+  setBusy(true);
+  try {
+    for (const chunk of chunks(targets, 150)) {
+      const batch = writeBatch(db);
+      for (const emp of chunk) {
+        batch.update(doc(db, "users", emp.id), { shiftId, updatedAt: serverTimestamp() });
+      }
+      await batch.commit();
+    }
+    await audit("employee.bulkShiftAssigned", "shift", shiftId, { count: targets.length });
+    showToast(`Assigned "${shift.name}" to ${targets.length} employee(s).`);
+    await loadWorkspace();
+    state.page = "employees";
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
 }
 
 async function saveEmployee(event) {
@@ -5179,10 +5278,11 @@ async function checkIn() {
   let lastLoc = null;
   try {
     // Always fetch fresh profile, shifts, assignment, geofence & remote approval live before check-in!
+    const readErrors = [];
     const [freshProfileSnap, freshShiftsSnap, freshAssignSnap, geoCtx] = await Promise.all([
-      getDoc(doc(db, "users", state.user.uid)).catch(() => null),
-      getDocs(collection(db, "shifts")).catch(() => null),
-      getDoc(doc(db, "shiftAssignments", `${state.user.uid}_${workDate}`)).catch(() => null),
+      getDoc(doc(db, "users", state.user.uid)).catch((err) => { readErrors.push(`profile: ${err.code || err.message}`); return null; }),
+      getDocs(collection(db, "shifts")).catch((err) => { readErrors.push(`shifts: ${err.code || err.message}`); return null; }),
+      getDoc(doc(db, "shiftAssignments", `${state.user.uid}_${workDate}`)).catch((err) => { readErrors.push(`assignment: ${err.code || err.message}`); return null; }),
       liveCheckGeofenceContext(state.user.uid, workDate)
     ]);
     if (freshShiftsSnap?.docs) {
@@ -5199,10 +5299,12 @@ async function checkIn() {
     shift = selectedShift(effectiveShiftId) || selectedShift(state.profile?.shiftId);
     const activeShiftId = selectedShift(effectiveShiftId) ? effectiveShiftId : (state.profile?.shiftId || "");
     if (!activeShiftId) {
-      throw new Error("Your database profile has no shift assigned (shiftId is empty). Ask Admin to open Employees → Edit, pick your shift, and tap Save changes.");
+      const readHint = readErrors.length ? ` (Read errors: ${readErrors.join(", ")})` : "";
+      throw new Error(`Your database profile (${state.user?.email || state.user?.uid}) has no shift assigned (shiftId is empty). Ask Admin to open Employees → Edit, pick your shift, and tap Save changes.${readHint}`);
     }
     if (!shift) {
-      throw new Error(`Assigned shiftId "${activeShiftId}" was not found in the Shifts list. Ask Admin to open Employees → Edit, select a valid shift, and tap Save changes.`);
+      const readHint = readErrors.length ? ` (Read errors: ${readErrors.join(", ")})` : "";
+      throw new Error(`Assigned shiftId "${activeShiftId}" was not found in Shifts (${state.shifts.length} loaded). Ask Admin to open Employees → Edit, select a valid shift, and tap Save changes.${readHint}`);
     }
     lastGeoCtx = geoCtx;
     const { geofence, remoteApproved, strict } = geoCtx;
@@ -5447,6 +5549,12 @@ if (isFirebaseConfigured) {
 
 window.addEventListener("online", () => {
   if (auth?.currentUser && document.querySelector("#retry-workspace")) retryWorkspace();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.user && !state.admin && state.profile && appRoot.querySelector(".app-shell")) {
+    refreshEmployeeShiftLive({ silent: true });
+  }
 });
 
 if (!isFirebaseConfigured) renderAuth();
