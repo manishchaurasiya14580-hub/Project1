@@ -958,10 +958,14 @@ const minutesOfDay = (value) => {
   return hours * 60 + minutes;
 };
 const emailKey = (email) => email.trim().toLowerCase();
-const selectedShift = (shiftId) => state.shifts.find((shift) => shift.id === shiftId);
-const employeeShift = (employee) => employee
-  ? selectedShift(employee.id === state.profile?.id ? state.effectiveShiftId || employee.shiftId : employee.shiftId)
-  : undefined;
+const selectedShift = (shiftId) => shiftId ? state.shifts.find((shift) => shift.id === shiftId) : undefined;
+const employeeShift = (employee) => {
+  if (!employee) return undefined;
+  if (employee.id === state.profile?.id) {
+    return selectedShift(state.effectiveShiftId) || selectedShift(employee.shiftId);
+  }
+  return selectedShift(employee.shiftId);
+};
 const canReviewTeam = () => state.admin || state.manager;
 const isStandaloneApp = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 const factoryTimestamp = (date, time) => {
@@ -2152,6 +2156,40 @@ function subscribeBroadcastAndPayrollUpdates() {
   broadcastListenerKey = listenerKey;
 
   if (!state.admin) {
+    // 0. Live own profile & shifts -> instant update when Admin assigns a shift!
+    let profileInit = true;
+    broadcastUnsubscribes.push(onSnapshot(doc(db, "users", uid), (snap) => {
+      if (!snap.exists()) return;
+      const prevShiftId = state.profile?.shiftId || "";
+      const prevActive = state.profile?.active;
+      const nextProfile = { id: snap.id, ...snap.data() };
+      state.profile = nextProfile;
+      state.manager = nextProfile.role === "manager";
+      if (nextProfile.shiftId !== prevShiftId) {
+        state.effectiveShiftId = nextProfile.shiftId || "";
+        if (!profileInit && nextProfile.shiftId) {
+          const matched = selectedShift(nextProfile.shiftId);
+          showToast(matched ? `Shift assigned: ${matched.name}` : "Your shift assignment was updated.");
+        }
+      }
+      if (!profileInit && (nextProfile.shiftId !== prevShiftId || nextProfile.active !== prevActive)) {
+        renderWorkspace();
+      }
+      profileInit = false;
+    }, (error) => console.warn("Live profile listener failed.", error)));
+
+    let shiftsInit = true;
+    broadcastUnsubscribes.push(onSnapshot(collection(db, "shifts"), (snapshot) => {
+      const nextShifts = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      const changed = nextShifts.length !== state.shifts.length
+        || nextShifts.some((s, idx) => s.id !== state.shifts[idx]?.id || s.name !== state.shifts[idx]?.name || s.startTime !== state.shifts[idx]?.startTime || s.endTime !== state.shifts[idx]?.endTime);
+      state.shifts = nextShifts;
+      if (!shiftsInit && changed && (state.page === "overview" || state.page === "profile")) {
+        renderWorkspace();
+      }
+      shiftsInit = false;
+    }, (error) => console.warn("Live shifts listener failed.", error)));
+
     // 1. Live Announcements -> all active employees
     let annInit = true;
     const annQ = query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(15));
@@ -2872,7 +2910,7 @@ function employeesPage() {
     </section>
     ${state.admin ? `<section class="panel"><div class="panel-heading"><div><h2>Emergency contacts</h2><p>Restricted to administrators; employees manage their own contact details.</p></div></div>${emergencyContactsTable()}</section>
     <dialog id="employee-dialog" class="modal"><form id="employee-form" class="modal-card"><div class="modal-heading"><div><div class="eyebrow">EMPLOYEE DETAILS</div><h2>Edit employee</h2></div><button type="button" class="modal-close" data-close aria-label="Close">${icons.close}</button></div><p class="modal-copy">Update employee details, department, assigned shift and manager role. Login email cannot be changed here.</p>
-      <div class="form-grid"><input type="hidden" name="uid"><label>Full name<input name="fullName" required maxlength="90"></label><label>Work email<input name="email" type="email" required readonly></label><label>Employee ID<input name="employeeId" required maxlength="30"></label><label>Department<input name="department" required maxlength="60"></label><label>Designation<input name="designation" required maxlength="60"></label><label>Role<select name="role"><option value="employee">Employee</option><option value="manager">Department manager</option></select></label><label>Default shift<select name="shiftId" required>${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></label><label>Joining date<input name="joiningDate" type="date" required></label></div>
+      <div class="form-grid"><input type="hidden" name="uid"><label>Full name<input name="fullName" required maxlength="90"></label><label>Work email<input name="email" type="email" required readonly></label><label>Employee ID<input name="employeeId" required maxlength="30"></label><label>Department<input name="department" required maxlength="60"></label><label>Designation<input name="designation" required maxlength="60"></label><label>Role<select name="role"><option value="employee">Employee</option><option value="manager">Department manager</option></select></label><label>Default shift<select name="shiftId" required><option value="">Select a shift</option>${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></label><label>Joining date<input name="joiningDate" type="date" required></label></div>
       <div class="modal-actions"><button type="button" class="button outline" data-close>Cancel</button><button class="button primary" type="submit">Save changes</button></div></form></dialog>` : ""}`;
 }
 
@@ -2880,7 +2918,9 @@ function employeeDirectory(employees) {
   if (!employees.length) return emptyState("No employees found", "New employees can create an account from the sign-in page.", icons.people);
   return `<div class="table-wrap"><table class="employee-directory-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>DESIGNATION</th><th>ROLE</th><th>SHIFT</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead><tbody>${employees.map((employee) => {
     const remoteToday = state.admin && hasRemoteApprovalFor(employee.id, todayKey());
-    return `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${escapeHtml(selectedShift(employee.shiftId)?.name || "—")}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}${remoteToday ? ` <span class="badge remote-approved">Remote OK</span>` : ""}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-grant-remote="${escapeHtml(employee.id)}">${remoteToday ? "Revoke Remote" : "Allow Remote"}</button> <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`;
+    const empShift = selectedShift(employee.shiftId);
+    const shiftCell = empShift ? escapeHtml(empShift.name) : `<span class="badge late">No shift</span>`;
+    return `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${shiftCell}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}${remoteToday ? ` <span class="badge remote-approved">Remote OK</span>` : ""}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-grant-remote="${escapeHtml(employee.id)}">${remoteToday ? "Revoke Remote" : "Allow Remote"}</button> <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
@@ -3808,12 +3848,17 @@ async function saveEmployee(event) {
   updates.employeeId = updates.employeeId.trim();
   updates.department = updates.department.trim();
   updates.designation = updates.designation.trim();
+  if (!updates.shiftId || !selectedShift(updates.shiftId)) {
+    showToast("Please select a valid shift for this employee.", "error");
+    return;
+  }
   setBusy(true);
   try {
     await updateDoc(doc(db, "users", uid), { ...updates, updatedAt: serverTimestamp() });
-    await audit("employee.updated", "user", uid, { employeeId: updates.employeeId });
+    await audit("employee.updated", "user", uid, { employeeId: updates.employeeId, shiftId: updates.shiftId });
     document.querySelector("#employee-dialog").close();
-    showToast("Employee details updated.");
+    const assignedShift = selectedShift(updates.shiftId);
+    showToast(`Employee updated — Shift: ${assignedShift?.name || updates.shiftId}.`);
     await loadWorkspace();
     state.page = "employees";
     renderWorkspace();
@@ -5095,7 +5140,10 @@ async function saveShift(event) {
   try {
     await setDoc(doc(db, "shifts", id), { ...values, updatedAt: serverTimestamp() }, { merge: true });
     await audit("shift.saved", "shift", id);
-    showToast("Shift saved.");
+    const unassignedCount = state.employees.filter((emp) => emp.active && !emp.shiftId).length;
+    showToast(unassignedCount > 0
+      ? `Shift saved. Assign it to ${unassignedCount} employee(s) with no shift in Employees → Edit.`
+      : "Shift saved.");
     await loadWorkspace();
     state.page = "settings";
     renderWorkspace();
@@ -5122,7 +5170,7 @@ async function checkIn() {
     button.dataset.originalText ||= button.textContent;
     button.textContent = translateText("Please wait…");
   }
-  const shift = employeeShift(state.profile);
+  let shift = employeeShift(state.profile);
   const now = new Date();
   const recordId = attendanceId(state.user.uid, now);
   const workDate = factoryLocalTime(now).date;
@@ -5130,10 +5178,32 @@ async function checkIn() {
   let lastGeoCtx = null;
   let lastLoc = null;
   try {
-    if (!shift) {
-      throw new Error("No shift is assigned to your account yet. Ask the administrator to assign a shift in Employees.");
+    // Always fetch fresh profile, shifts, assignment, geofence & remote approval live before check-in!
+    const [freshProfileSnap, freshShiftsSnap, freshAssignSnap, geoCtx] = await Promise.all([
+      getDoc(doc(db, "users", state.user.uid)).catch(() => null),
+      getDocs(collection(db, "shifts")).catch(() => null),
+      getDoc(doc(db, "shiftAssignments", `${state.user.uid}_${workDate}`)).catch(() => null),
+      liveCheckGeofenceContext(state.user.uid, workDate)
+    ]);
+    if (freshShiftsSnap?.docs) {
+      state.shifts = freshShiftsSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
     }
-    const geoCtx = await liveCheckGeofenceContext(state.user.uid, workDate);
+    if (freshProfileSnap?.exists?.()) {
+      state.profile = { id: freshProfileSnap.id, ...freshProfileSnap.data() };
+      state.manager = state.profile.role === "manager";
+    }
+    const effectiveShiftId = freshAssignSnap?.exists?.()
+      ? freshAssignSnap.data().shiftId
+      : (state.profile?.shiftId || "");
+    state.effectiveShiftId = effectiveShiftId;
+    shift = selectedShift(effectiveShiftId) || selectedShift(state.profile?.shiftId);
+    const activeShiftId = selectedShift(effectiveShiftId) ? effectiveShiftId : (state.profile?.shiftId || "");
+    if (!activeShiftId) {
+      throw new Error("Your database profile has no shift assigned (shiftId is empty). Ask Admin to open Employees → Edit, pick your shift, and tap Save changes.");
+    }
+    if (!shift) {
+      throw new Error(`Assigned shiftId "${activeShiftId}" was not found in the Shifts list. Ask Admin to open Employees → Edit, select a valid shift, and tap Save changes.`);
+    }
     lastGeoCtx = geoCtx;
     const { geofence, remoteApproved, strict } = geoCtx;
     const locationResult = await getOptionalCheckinLocation();
@@ -5156,7 +5226,7 @@ async function checkIn() {
         dayOfMonth: Number(localDate.date.slice(8, 10)),
         workDate,
         department: state.profile.department,
-        shiftId: state.effectiveShiftId || state.profile.shiftId,
+        shiftId: activeShiftId,
         checkIn: serverTimestamp(), checkOut: null, createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
