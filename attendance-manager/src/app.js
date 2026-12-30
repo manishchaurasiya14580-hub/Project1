@@ -41,12 +41,14 @@ import {
 } from "./scene3d.js";
 import { initTilt3d, refreshTilt3d } from "./tilt3d.js";
 import {
+  captureLiveSelfie,
   evaluateGeofence,
   formatDurationHms,
   getHolidayMap,
   getWorkAnniversaries,
   openPhotoLightbox,
   openPrintableIdCard,
+  openSelfieViewer,
   speakAttendance,
   whatsAppUrl
 } from "./features.js";
@@ -98,6 +100,8 @@ const validPhotoUrl = (url = "") => {
   const s = String(url || "").trim();
   return (/^https:\/\//i.test(s) && s.length <= 600) || /^data:image\/(jpeg|png|webp);base64,/.test(s) ? s : "";
 };
+const validSelfieUrl = (url = "") => /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(String(url || "")) && String(url || "").length <= 90000;
+const isSelfieCheckInRequired = (settings = state.settings) => settings?.requireSelfie !== false;
 const currentAdminPhotoUrl = () => validPhotoUrl(state.settings?.adminPhotoURL || (state.admin ? state.user?.photoURL : "") || "");
 function avatarMarkup(name = "", photoUrl = "", extraClass = "") {
   const safeName = String(name || "User");
@@ -826,6 +830,18 @@ const hindiTranslations = {
   "Emergency & Support Contact": "आपातकालीन और सपोर्ट संपर्क",
   "Factory & WhatsApp": "फ़ैक्टरी और व्हाट्सऐप",
   "Factory Contact": "फ़ैक्टरी संपर्क",
+  "Live Selfie Verification": "लाइव सेल्फ़ी सत्यापन",
+  "Require live front-camera selfie on check-in": "चेक-इन पर लाइव फ़्रंट-कैमरा सेल्फ़ी अनिवार्य करें",
+  "Save selfie setting": "सेल्फ़ी सेटिंग सेव करें",
+  "SELFIE": "सेल्फ़ी",
+  "View check-in selfie": "चेक-इन सेल्फ़ी देखें",
+  "Check-in selfie": "चेक-इन सेल्फ़ी",
+  "Live selfie verification required on check-in.": "चेक-इन पर लाइव सेल्फ़ी सत्यापन अनिवार्य है।",
+  "Selfie setting saved.": "सेल्फ़ी सेटिंग सेव हो गई।",
+  "Gallery uploads are blocked; only live front camera is accepted.": "गैलरी फ़ोटो अनुमति नहीं है; केवल लाइव फ़्रंट कैमरा मान्य है।",
+  "Anti-proxy check": "प्रॉक्सी रोकथाम",
+  "Live selfie ON": "लाइव सेल्फ़ी चालू",
+  "Live selfie OFF": "लाइव सेल्फ़ी बंद",
   "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
   "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
   "Salary Slip": "सैलरी स्लिप",
@@ -1824,8 +1840,11 @@ async function liveCheckGeofenceContext(uid, workDate, altDate = "") {
     ...approvalRefs
   ]);
   const geofence = settingsSnap?.exists?.() ? (settingsSnap.data().geofence || null) : (state.settings?.geofence || null);
+  const requireSelfie = settingsSnap?.exists?.()
+    ? settingsSnap.data().requireSelfie !== false
+    : state.settings?.requireSelfie !== false;
   const remoteApproved = approvalSnaps.some((snap) => snap?.exists?.() && snap.data().status === "approved");
-  return { geofence, remoteApproved, strict: isStrictGeofenceActive(geofence) };
+  return { geofence, remoteApproved, strict: isStrictGeofenceActive(geofence), requireSelfie };
 }
 
 async function completeVerifiedSignIn(user, { allowEmployeeSetup = false } = {}) {
@@ -2954,9 +2973,10 @@ function employeeOverview() {
       : strictFence
         ? `<div class="geofence-status-bar is-strict"><span class="geo-ico">${icons.target}</span><b>Factory ${fenceRadius}m fence active</b><small>${state.language === "hi" ? `चेक-इन और चेक-आउट के लिए फ़ैक्टरी के ${fenceRadius} मीटर के अंदर रहें या एडमिन से रिमोट मंज़ूरी लें।` : `Stay within ${fenceRadius}m of the factory to check in or out, or request Admin remote approval.`}</small><button type="button" class="button small outline" id="quick-request-remote">Request Remote Approval</button></div>`
         : "";
-  const locationNote = strictFence && todayRemote?.status !== "approved"
+  const selfieActive = isSelfieCheckInRequired();
+  const locationNote = `${strictFence && todayRemote?.status !== "approved"
     ? `GPS required (${fenceRadius}m factory limit unless Admin approves remote).`
-    : "Location is optional. If allowed, your check-in location is saved for attendance review.";
+    : "Location is optional. If allowed, your check-in location is saved for attendance review."}${selfieActive && todayRemote?.status !== "approved" ? " · Live selfie verification required on check-in." : ""}`;
   const pushOptInBanner = ("Notification" in window && Notification.permission === "default" && localStorage.getItem("aone-push-prompt-dismissed") !== "1")
     ? `<section class="panel push-optin-banner"><div><b>Turn on phone alerts</b><small>Get instant notifications for announcements, salary slips, advances &amp; remote approvals.</small></div><div class="push-optin-actions"><button type="button" class="button primary small" id="quick-enable-notifications">Enable alerts</button><button type="button" class="button outline small" id="dismiss-push-prompt">Not now</button></div></section>`
     : "";
@@ -3003,13 +3023,16 @@ function formatLocationChip(loc, isRemote, prefix = "") {
 
 function attendanceTable(records, employee = null) {
   if (!records.length) return emptyState("No attendance records", "Attendance records will show here after a check-in.", icons.clock);
-  return `<div class="table-wrap"><table><thead><tr><th>WORK DATE</th>${canReviewTeam() ? "<th>EMPLOYEE</th>" : ""}<th>CHECK IN</th><th>CHECK OUT</th><th>OVERTIME</th><th>LOCATION</th><th>STATUS</th></tr></thead><tbody>${records.map((record) => {
+  return `<div class="table-wrap"><table><thead><tr><th>WORK DATE</th>${canReviewTeam() ? "<th>EMPLOYEE</th>" : ""}<th>CHECK IN</th><th>CHECK OUT</th><th>OVERTIME</th><th>SELFIE</th><th>LOCATION</th><th>STATUS</th></tr></thead><tbody>${records.map((record) => {
     const person = employee || state.employees.find((item) => item.id === record.uid);
     const status = attendanceStatus(record, person);
     const inChip = formatLocationChip(record.location, record.remoteOverride === true, record.checkOutLocation || record.checkOutRemoteOverride ? "In" : "");
     const outChip = formatLocationChip(record.checkOutLocation, record.checkOutRemoteOverride === true, "Out");
     const location = [inChip, outChip].filter(Boolean).join("<br>") || "—";
-    return `<tr><td>${dateLabel(reportDate(record))}${record.corrected ? ` <small class="correction-mark">Corrected</small>` : ""}</td>${canReviewTeam() ? `<td>${employeeCell(person)}</td>` : ""}<td>${timeLabel(record.checkIn)}</td><td>${timeLabel(record.checkOut)}</td><td>${record.checkOut ? formatOvertime(overtimeMinutes(record, person)) : "—"}</td><td>${location}</td><td>${badge(status)}</td></tr>`;
+    const selfieCell = validSelfieUrl(record.checkInSelfie)
+      ? `<button type="button" class="selfie-thumb-btn" data-view-selfie="${escapeHtml(record.id)}" aria-label="View check-in selfie"><img src="${escapeHtml(record.checkInSelfie)}" alt="Check-in selfie"></button>`
+      : "—";
+    return `<tr><td>${dateLabel(reportDate(record))}${record.corrected ? ` <small class="correction-mark">Corrected</small>` : ""}</td>${canReviewTeam() ? `<td>${employeeCell(person)}</td>` : ""}<td>${timeLabel(record.checkIn)}</td><td>${timeLabel(record.checkOut)}</td><td>${record.checkOut ? formatOvertime(overtimeMinutes(record, person)) : "—"}</td><td>${selfieCell}</td><td>${location}</td><td>${badge(status)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
@@ -3455,6 +3478,11 @@ function settingsPage() {
         <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 300)}"></label>
         <div class="field-full modal-actions"><button type="button" class="button primary" id="capture-save-geofence">Capture &amp; Save Current Location (300m)</button><button type="button" class="button outline" id="use-current-geofence">Fill location only</button><button class="button outline" type="submit">Save geofence</button></div>
       </form><p id="geofence-capture-status" class="form-help" aria-live="polite">${geofence.latitude != null && geofence.longitude != null ? `Saved pin: ${Number(geofence.latitude).toFixed(5)}, ${Number(geofence.longitude).toFixed(5)} · Radius: ${Number(geofence.radiusMeters || 300)}m · Mode: ${geofence.enforceStrict ? "Strict (block outside)" : "Informational only"}` : "No factory coordinates saved yet. Employees are not blocked until you save a location."}</p></section>
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Live Selfie Verification</h2><p>Stop proxy attendance by requiring a live front-camera selfie with timestamp watermark at check-in (stored free, compressed ~15–25 KB JPEG).</p></div><span class="badge ${isSelfieCheckInRequired() ? "present" : "late"}">${isSelfieCheckInRequired() ? "Live selfie ON" : "Live selfie OFF"}</span></div>
+      <form id="selfie-settings-form" class="form-grid">
+        <label class="field-full toggle-row"><input type="checkbox" name="requireSelfie" ${isSelfieCheckInRequired() ? "checked" : ""}><span>Require live front-camera selfie on check-in</span></label>
+        <div class="field-full modal-actions"><button class="button primary" type="submit">Save selfie setting</button></div>
+      </form><p class="form-help">Gallery uploads are blocked; only live front camera is accepted.</p></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Permanent Factory Shift</h2><p>One permanent shift for every employee — 9:00 AM to 7:00 PM (10 hours).</p></div><button class="button outline" data-edit-shift="${escapeHtml(getDefaultFactoryShift().id)}">Edit shift rules</button></div><div class="notice info">Overtime starts automatically after ${escapeHtml(shiftTimeLabel(getDefaultFactoryShift().endTime))} and once the full scheduled shift duration is worked (late arrival time is made up first).</div>
       ${(() => {
         const primaryShift = getDefaultFactoryShift();
@@ -3868,6 +3896,7 @@ function bindPageActions() {
   document.querySelector("#holiday-form")?.addEventListener("submit", addHoliday);
   document.querySelectorAll("[data-delete-holiday]").forEach((button) => button.addEventListener("click", () => deleteHoliday(button.dataset.deleteHoliday)));
   document.querySelector("#geofence-form")?.addEventListener("submit", saveGeofenceSettings);
+  document.querySelector("#selfie-settings-form")?.addEventListener("submit", saveSelfieSettings);
   document.querySelector("#capture-save-geofence")?.addEventListener("click", captureAndSaveGeofence);
   document.querySelector("#use-current-geofence")?.addEventListener("click", fillCurrentGeofence);
   document.querySelector("#voice-toggle")?.addEventListener("click", toggleVoiceAlerts);
@@ -5052,6 +5081,25 @@ function captureAndSaveGeofence() {
   })();
 }
 
+async function saveSelfieSettings(event) {
+  event.preventDefault();
+  if (!state.admin) return;
+  const form = event.currentTarget;
+  const requireSelfie = form.elements.requireSelfie.checked;
+  setBusy(true);
+  try {
+    await setDoc(doc(db, "settings", "factory"), { requireSelfie, updatedAt: serverTimestamp() }, { merge: true });
+    await audit("settings.selfie.updated", "settings", "factory", { requireSelfie });
+    state.settings = { ...state.settings, requireSelfie };
+    showToast("Selfie setting saved.");
+    renderWorkspace();
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
 function fillCurrentGeofence() {
   if (!navigator.geolocation) {
     showToast("Location is not supported on this device.", "error");
@@ -5409,7 +5457,7 @@ async function checkIn() {
     state.effectiveShiftId = activeShiftId;
     shift = getDefaultFactoryShift();
     lastGeoCtx = geoCtx;
-    const { geofence, remoteApproved, strict } = geoCtx;
+    const { geofence, remoteApproved, strict, requireSelfie } = geoCtx;
     const locationResult = await getOptionalCheckinLocation();
     lastLoc = locationResult.location;
     if (strict && !remoteApproved) {
@@ -5420,6 +5468,13 @@ async function checkIn() {
       if (geo && !geo.inside) {
         throw new Error(`Your GPS shows ${geo.distanceMeters}m away from the saved factory pin (accuracy ±${geo.accuracyMeters}m, limit ${geo.radiusMeters}m). If you are at the factory, compare 'My pin' vs 'Factory pin' below — Admin may need to re-capture the factory pin on a phone outdoors or approve Remote Access.`);
       }
+    }
+    let checkInSelfie = "";
+    if (requireSelfie && !remoteApproved) {
+      checkInSelfie = await captureLiveSelfie({
+        employeeName: state.profile?.fullName || "",
+        language: state.language
+      });
     }
     const created = await runTransaction(db, async (transaction) => {
       const existing = await transaction.get(attendanceRef);
@@ -5435,6 +5490,7 @@ async function checkIn() {
         updatedAt: serverTimestamp()
       };
       if (remoteApproved) attendanceRecord.remoteOverride = true;
+      if (checkInSelfie) attendanceRecord.checkInSelfie = checkInSelfie;
       if (locationResult.location) {
         attendanceRecord.location = locationResult.location;
         attendanceRecord.locationCapturedAt = serverTimestamp();
@@ -5651,6 +5707,26 @@ if (isFirebaseConfigured) {
 
 window.addEventListener("online", () => {
   if (auth?.currentUser && document.querySelector("#retry-workspace")) retryWorkspace();
+});
+
+document.addEventListener("click", (event) => {
+  const btn = event.target.closest?.("[data-view-selfie]");
+  if (!btn) return;
+  const id = btn.dataset.viewSelfie;
+  const allRecords = [...(state.attendance || []), ...(state.monthAttendance || []), ...(typeof reportRows !== "undefined" ? reportRows : [])];
+  const record = allRecords.find((item) => item.id === id && validSelfieUrl(item.checkInSelfie));
+  if (!record) return;
+  const person = state.employees.find((item) => item.id === record.uid) || (state.profile?.id === record.uid ? state.profile : null);
+  const geo = evaluateGeofence(record.location, state.settings?.geofence);
+  openSelfieViewer({
+    src: record.checkInSelfie,
+    employeeName: person?.fullName || record.employeeName || "Employee",
+    dateLabel: dateLabel(reportDate(record)),
+    timeLabel: timeLabel(record.checkIn),
+    status: attendanceStatus(record, person),
+    locationLabel: geo?.label || "",
+    language: state.language
+  });
 });
 
 document.addEventListener("visibilitychange", () => {

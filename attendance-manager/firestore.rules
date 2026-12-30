@@ -84,6 +84,18 @@ service cloud.firestore {
       return exists(path) && get(path).data.status == 'approved';
     }
 
+    function selfieCheckInRequired() {
+      let path = /databases/$(database)/documents/settings/factory;
+      return !exists(path) || !('requireSelfie' in get(path).data) || get(path).data.requireSelfie != false;
+    }
+
+    function validSelfie(dataUrl) {
+      return dataUrl is string
+        && dataUrl.size() >= 100
+        && dataUrl.size() <= 90000
+        && dataUrl.matches('^data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+$');
+    }
+
     function validLocationMap(loc, capturedAt) {
       return loc is map
         && loc.keys().hasOnly(['latitude', 'longitude', 'accuracyMeters'])
@@ -312,8 +324,13 @@ service cloud.firestore {
         && recordId == attendanceRecordId(request.auth.uid, request.time)
         && request.resource.data.keys().hasOnly([
           'uid', 'dayYear', 'dayMonth', 'dayOfMonth', 'shiftId', 'workDate', 'department', 'checkIn', 'checkOut', 'createdAt',
-          'updatedAt', 'location', 'locationCapturedAt', 'remoteOverride'
+          'updatedAt', 'location', 'locationCapturedAt', 'remoteOverride', 'checkInSelfie'
         ])
+        && (!('checkInSelfie' in request.resource.data)
+          || validSelfie(request.resource.data.checkInSelfie))
+        && (!selfieCheckInRequired()
+          || hasRemoteApproval(request.auth.uid, request.resource.data.workDate)
+          || 'checkInSelfie' in request.resource.data)
         && validCheckInLocation()
         && (!('remoteOverride' in request.resource.data)
           || request.resource.data.remoteOverride == false

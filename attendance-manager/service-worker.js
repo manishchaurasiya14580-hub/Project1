@@ -4,7 +4,7 @@ importScripts(
   "/firebase-config-public.js"
 );
 
-const CACHE_NAME = "aone-attendance-shell-v35";
+const CACHE_NAME = "aone-attendance-shell-v36";
 const APP_SHELL = [
   "/",
   "/index.html",

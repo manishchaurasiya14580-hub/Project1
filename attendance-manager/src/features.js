@@ -577,3 +577,237 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
   dialog.showModal();
   return true;
 }
+
+// 7. Live Front-Camera Selfie Verification (free, zero Storage cost — compressed JPEG watermark)
+export function captureLiveSelfie({ employeeName = "", language = "en" } = {}) {
+  const hi = language === "hi";
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return Promise.reject(new Error(hi
+      ? "इस ब्राउज़र में लाइव कैमरा समर्थित नहीं है। Chrome/Safari में HTTPS से खोलें।"
+      : "Live camera is not supported in this browser. Open this site in Chrome or Safari over HTTPS."));
+  }
+  document.querySelector("#aone-selfie-dialog")?.remove();
+  const dialog = document.createElement("dialog");
+  dialog.id = "aone-selfie-dialog";
+  dialog.className = "aone-selfie-dialog";
+  dialog.innerHTML = `
+    <div class="selfie-modal-shell">
+      <div class="selfie-modal-head">
+        <div>
+          <span class="eyebrow">${hi ? "लाइव सेल्फ़ी सत्यापन" : "LIVE SELFIE VERIFICATION"}</span>
+          <h2>${hi ? "चेक-इन से पहले सेल्फ़ी लें" : "Take a live selfie to check in"}</h2>
+        </div>
+        <button type="button" class="modal-close" data-selfie-cancel aria-label="${hi ? "बंद करें" : "Close"}">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="selfie-modal-copy">${hi
+        ? "फ़्रॉड और प्रॉक्सी उपस्थिति रोकने के लिए केवल लाइव फ़्रंट कैमरा सेल्फ़ी मान्य है (गैलरी फ़ोटो अनुमति नहीं)।"
+        : "Only a live front-camera selfie is accepted to prevent proxy attendance. Gallery uploads are disabled."}</p>
+      <div class="selfie-stage">
+        <video id="selfie-video" autoplay playsinline muted></video>
+        <img id="selfie-preview" alt="${hi ? "कैप्चर की गई सेल्फ़ी" : "Captured selfie"}" hidden>
+        <div class="selfie-face-guide" aria-hidden="true"></div>
+        <div class="selfie-stage-status" id="selfie-stage-status">${hi ? "कैमरा शुरू हो रहा है…" : "Starting front camera…"}</div>
+      </div>
+      <p class="selfie-error" id="selfie-error" role="alert" hidden></p>
+      <div class="selfie-actions">
+        <button type="button" class="button outline" data-selfie-cancel>${hi ? "रद्द करें" : "Cancel"}</button>
+        <button type="button" class="button outline" id="selfie-retake" hidden>${hi ? "दोबारा लें" : "Retake"}</button>
+        <button type="button" class="button primary" id="selfie-capture" disabled>${hi ? "सेल्फ़ी लें" : "Capture Selfie"}</button>
+        <button type="button" class="button primary" id="selfie-confirm" hidden>${hi ? "पुष्टि करें और चेक-इन करें" : "Confirm & Check In"}</button>
+      </div>
+    </div>`;
+  document.body.append(dialog);
+
+  const video = dialog.querySelector("#selfie-video");
+  const preview = dialog.querySelector("#selfie-preview");
+  const guide = dialog.querySelector(".selfie-face-guide");
+  const statusEl = dialog.querySelector("#selfie-stage-status");
+  const errorEl = dialog.querySelector("#selfie-error");
+  const captureBtn = dialog.querySelector("#selfie-capture");
+  const retakeBtn = dialog.querySelector("#selfie-retake");
+  const confirmBtn = dialog.querySelector("#selfie-confirm");
+
+  let stream = null;
+  let capturedDataUrl = "";
+  let settled = false;
+
+  const stopCamera = () => {
+    if (stream) {
+      for (const track of stream.getTracks()) {
+        try { track.stop(); } catch {}
+      }
+      stream = null;
+    }
+    if (video) video.srcObject = null;
+  };
+
+  return new Promise((resolve, reject) => {
+    const finish = (ok, value) => {
+      if (settled) return;
+      settled = true;
+      stopCamera();
+      try { dialog.close(); } catch {}
+      dialog.remove();
+      if (ok) resolve(value);
+      else reject(value);
+    };
+
+    const startCamera = async () => {
+      errorEl.hidden = true;
+      statusEl.hidden = false;
+      statusEl.textContent = hi ? "कैमरा शुरू हो रहा है…" : "Starting front camera…";
+      captureBtn.disabled = true;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        if (settled) { stopCamera(); return; }
+        video.srcObject = stream;
+        await video.play();
+        statusEl.hidden = true;
+        captureBtn.disabled = false;
+      } catch (err) {
+        const denied = err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError";
+        const notFound = err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError";
+        const msg = denied
+          ? (hi ? "कैमरा अनुमति नहीं मिली। ब्राउज़र सेटिंग में Camera Allow करें और दोबारा कोशिश करें।" : "Camera permission denied. Allow Camera access in browser settings and try again.")
+          : notFound
+            ? (hi ? "इस डिवाइस में कैमरा नहीं मिला। Admin से Remote Approval मांगें।" : "No camera found on this device. Request Remote Approval from Admin.")
+            : (hi ? "कैमरा चालू नहीं हो सका। कृपया दोबारा कोशिश करें।" : "Could not start the camera. Please try again.");
+        statusEl.textContent = msg;
+        errorEl.textContent = msg;
+        errorEl.hidden = false;
+        captureBtn.disabled = true;
+      }
+    };
+
+    const showCaptured = (dataUrl) => {
+      capturedDataUrl = dataUrl;
+      preview.src = dataUrl;
+      preview.hidden = false;
+      video.hidden = true;
+      guide.hidden = true;
+      statusEl.hidden = true;
+      captureBtn.hidden = true;
+      retakeBtn.hidden = false;
+      confirmBtn.hidden = false;
+    };
+
+    captureBtn.addEventListener("click", () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      const maxW = 320;
+      const scale = Math.min(1, maxW / video.videoWidth);
+      const cw = Math.round(video.videoWidth * scale);
+      const ch = Math.round(video.videoHeight * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext("2d");
+      // Draw mirrored selfie frame
+      ctx.save();
+      ctx.translate(cw, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, cw, ch);
+      ctx.restore();
+      // Draw un-mirrored timestamp watermark strip
+      const stamp = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hour12: true
+      }).format(new Date());
+      const barH = 30;
+      ctx.fillStyle = "rgba(10, 32, 36, 0.78)";
+      ctx.fillRect(0, ch - barH, cw, barH);
+      ctx.fillStyle = "#f0cfa1";
+      ctx.font = "bold 11px Arial, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.fillText(stamp, 8, ch - barH / 2);
+      if (employeeName) {
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "right";
+        ctx.fillText(String(employeeName).slice(0, 18), cw - 8, ch - barH / 2);
+      }
+      let dataUrl = canvas.toDataURL("image/jpeg", 0.62);
+      if (dataUrl.length > 85000) dataUrl = canvas.toDataURL("image/jpeg", 0.45);
+      if (dataUrl.length > 89000) {
+        errorEl.textContent = hi ? "फ़ोटो साइज बड़ा है, दोबारा लें।" : "Selfie was too large, please retake.";
+        errorEl.hidden = false;
+        return;
+      }
+      stopCamera();
+      showCaptured(dataUrl);
+    });
+
+    retakeBtn.addEventListener("click", () => {
+      capturedDataUrl = "";
+      preview.hidden = true;
+      preview.src = "";
+      video.hidden = false;
+      guide.hidden = false;
+      captureBtn.hidden = false;
+      retakeBtn.hidden = true;
+      confirmBtn.hidden = true;
+      startCamera();
+    });
+
+    confirmBtn.addEventListener("click", () => {
+      if (capturedDataUrl) finish(true, capturedDataUrl);
+    });
+
+    dialog.querySelectorAll("[data-selfie-cancel]").forEach((btn) => {
+      btn.addEventListener("click", () => finish(false, new Error(hi ? "सेल्फ़ी रद्द — चेक-इन दर्ज नहीं हुआ।" : "Selfie cancelled — check-in was not recorded.")));
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      finish(false, new Error(hi ? "सेल्फ़ी रद्द — चेक-इन दर्ज नहीं हुआ।" : "Selfie cancelled — check-in was not recorded."));
+    });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) {
+        finish(false, new Error(hi ? "सेल्फ़ी रद्द — चेक-इन दर्ज नहीं हुआ।" : "Selfie cancelled — check-in was not recorded."));
+      }
+    });
+
+    dialog.showModal();
+    startCamera();
+  });
+}
+
+export function openSelfieViewer({ src, employeeName = "", dateLabel = "", timeLabel = "", status = "", locationLabel = "", language = "en" }) {
+  const hi = language === "hi";
+  if (!/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(src || "")) return;
+  document.querySelector("#aone-selfie-view-dialog")?.remove();
+  const dialog = document.createElement("dialog");
+  dialog.id = "aone-selfie-view-dialog";
+  dialog.className = "aone-selfie-dialog";
+  dialog.innerHTML = `
+    <div class="selfie-modal-shell">
+      <div class="selfie-modal-head">
+        <div>
+          <span class="eyebrow">${hi ? "चेक-इन सेल्फ़ी रिकॉर्ड" : "CHECK-IN SELFIE RECORD"}</span>
+          <h2>${safeEscape(employeeName || (hi ? "कर्मचारी" : "Employee"))}</h2>
+        </div>
+        <button type="button" class="modal-close" data-close-viewer aria-label="${hi ? "बंद करें" : "Close"}">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="selfie-view-frame">
+        <img src="${safeEscape(src)}" alt="${safeEscape(employeeName || "Check-in selfie")}">
+      </div>
+      <div class="selfie-view-meta">
+        ${dateLabel ? `<span><b>${hi ? "तिथि:" : "Date:"}</b> ${safeEscape(dateLabel)}</span>` : ""}
+        ${timeLabel ? `<span><b>${hi ? "समय:" : "Time:"}</b> ${safeEscape(timeLabel)}</span>` : ""}
+        ${status ? `<span><b>${hi ? "स्थिति:" : "Status:"}</b> ${safeEscape(status)}</span>` : ""}
+        ${locationLabel ? `<span><b>${hi ? "लोकेशन:" : "Location:"}</b> ${safeEscape(locationLabel)}</span>` : ""}
+      </div>
+      <div class="selfie-actions">
+        <button type="button" class="button primary" data-close-viewer>${hi ? "बंद करें" : "Close"}</button>
+      </div>
+    </div>`;
+  document.body.append(dialog);
+  const close = () => { try { dialog.close(); } catch {} dialog.remove(); };
+  dialog.querySelectorAll("[data-close-viewer]").forEach((btn) => btn.addEventListener("click", close));
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) close(); });
+  dialog.showModal();
+}
