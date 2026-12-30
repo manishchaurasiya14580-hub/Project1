@@ -426,7 +426,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
     if (employee.photoURL && /^https:\/\//i.test(employee.photoURL)) {
       return downloadIdCardPng({
         employee: { ...employee, photoURL: "" },
-        shiftName, company, emergencyContact, logoUrl, qrUrl
+        shiftName, company, emergencyContact, logoUrl, qrUrl, language
       });
     }
   }
@@ -434,7 +434,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
     if (employee.photoURL && /^https:\/\//i.test(employee.photoURL)) {
       return downloadIdCardPng({
         employee: { ...employee, photoURL: "" },
-        shiftName, company, emergencyContact, logoUrl, qrUrl
+        shiftName, company, emergencyContact, logoUrl, qrUrl, language
       });
     }
     throw new Error("Could not generate ID card image.");
