@@ -182,7 +182,8 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-async function downloadIdCardPng({ employee, shiftName, company, emergencyContact, logoUrl, qrUrl }) {
+async function downloadIdCardPng({ employee, shiftName, company, emergencyContact, logoUrl, qrUrl, language = "en" }) {
+  const hi = language === "hi";
   const width = 1480;
   const height = 1080;
   const canvas = document.createElement("canvas");
@@ -261,10 +262,10 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 28px Arial, sans-serif";
-  ctx.fillText("AONE SHARMA FURNITURE", frontX + cardW / 2, topY + 194);
+  ctx.fillText(hi ? "एवन शर्मा फर्नीचर" : "AONE SHARMA FURNITURE", frontX + cardW / 2, topY + 194);
   ctx.fillStyle = "#f0cfa1";
   ctx.font = "bold 17px Arial, sans-serif";
-  ctx.fillText("OFFICIAL STAFF IDENTITY CARD", frontX + cardW / 2, topY + 226);
+  ctx.fillText(hi ? "आधिकारिक कर्मचारी पहचान पत्र" : "OFFICIAL STAFF IDENTITY CARD", frontX + cardW / 2, topY + 226);
 
   // Avatar circle overlapping header (real Gmail/Admin photo with initials fallback)
   const avX = frontX + cardW / 2;
@@ -361,8 +362,8 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
 
   ctx.fillStyle = "#546a6f";
   ctx.font = "20px Arial, sans-serif";
-  ctx.fillText("Scan to open Aone Sharma Furniture Attendance", backX + cardW / 2, topY + 492);
-  ctx.fillText("and sign in securely with your account.", backX + cardW / 2, topY + 522);
+  ctx.fillText(hi ? "एवन शर्मा फर्नीचर अटेंडेंस खोलने के लिए स्कैन करें" : "Scan to open Aone Sharma Furniture Attendance", backX + cardW / 2, topY + 492);
+  ctx.fillText(hi ? "और अपने खाते से सुरक्षित साइन इन करें।" : "and sign in securely with your account.", backX + cardW / 2, topY + 522);
 
   // Emergency box
   drawRoundedRect(ctx, backX + 48, topY + 564, cardW - 96, 134, 18);
@@ -374,10 +375,10 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   ctx.textAlign = "left";
   ctx.fillStyle = "#698084";
   ctx.font = "bold 16px Arial, sans-serif";
-  ctx.fillText("EMERGENCY & SUPPORT CONTACT", backX + 76, topY + 602);
+  ctx.fillText(hi ? "आपातकालीन और सपोर्ट संपर्क" : "EMERGENCY & SUPPORT CONTACT", backX + 76, topY + 602);
   ctx.fillStyle = "#122b30";
   ctx.font = "bold 24px Arial, sans-serif";
-  ctx.fillText(String(emergencyContact?.name || "Aone Sharma Furniture Support").slice(0, 32), backX + 76, topY + 640);
+  ctx.fillText(String(emergencyContact?.name || (hi ? "एवन शर्मा फर्नीचर सपोर्ट" : "Aone Sharma Furniture Support")).slice(0, 32), backX + 76, topY + 640);
   ctx.fillStyle = "#176d78";
   ctx.font = "21px Arial, sans-serif";
   const emPhone = emergencyContact?.phone || phoneDisplay;
@@ -391,7 +392,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
     ctx.stroke();
     ctx.fillStyle = "#698084";
     ctx.font = "bold 16px Arial, sans-serif";
-    ctx.fillText("FACTORY & WHATSAPP", backX + 76, topY + 754);
+    ctx.fillText(hi ? "फ़ैक्टरी और व्हाट्सऐप" : "FACTORY & WHATSAPP", backX + 76, topY + 754);
     ctx.fillStyle = "#365055";
     ctx.font = "19px Arial, sans-serif";
     ctx.fillText(companyLine.slice(0, 44), backX + 76, topY + 790);
@@ -407,7 +408,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   ctx.textAlign = "center";
   ctx.fillStyle = "#53696e";
   ctx.font = "bold 18px Arial, sans-serif";
-  ctx.fillText(`Authorized Signatory · ${company.signatory || "Aone Sharma Furniture"}`, backX + cardW / 2, topY + cardH - 56);
+  ctx.fillText(hi ? `अधिकृत हस्ताक्षरकर्ता · ${company.signatory || "एवन शर्मा फर्नीचर"}` : `Authorized Signatory · ${company.signatory || "Aone Sharma Furniture"}`, backX + cardW / 2, topY + cardH - 56);
   ctx.restore();
 
   const fileSlug = String(employee.employeeId || employee.fullName || "staff").replace(/[^A-Za-z0-9_-]+/g, "-");
@@ -448,7 +449,8 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export function openPrintableIdCard({ employee, shiftName, company = {}, emergencyContact = null }) {
+export function openPrintableIdCard({ employee, shiftName, company = {}, emergencyContact = null, language = "en" }) {
+  const hi = language === "hi";
   document.querySelector("#aone-id-card-dialog")?.remove();
   const origin = window.location.origin;
   const logoUrl = `${origin}/icons/aone-512.png?v=20261227-2`;
@@ -549,18 +551,18 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
     const btn = event.currentTarget;
     btn.disabled = true;
     const orig = btn.textContent;
-    btn.textContent = "Generating…";
+    btn.textContent = hi ? "बन रहा है…" : "Generating…";
     let failed = false;
     dialog.querySelector(".id-error-note")?.remove();
     try {
-      await downloadIdCardPng({ employee, shiftName, company, emergencyContact, logoUrl, qrUrl });
+      await downloadIdCardPng({ employee, shiftName, company, emergencyContact, logoUrl, qrUrl, language });
     } catch {
       failed = true;
-      btn.textContent = "Download failed — retry";
+      btn.textContent = hi ? "डाउनलोड विफल — फिर कोशिश करें" : "Download failed — retry";
       const note = document.createElement("p");
       note.className = "id-error-note";
       note.setAttribute("role", "alert");
-      note.textContent = "Could not export PNG. Try Print / Save PDF or retry.";
+      note.textContent = hi ? "PNG एक्सपोर्ट नहीं हो सका। प्रिंट / PDF सेव करें या दोबारा कोशिश करें।" : "Could not export PNG. Try Print / Save PDF or retry.";
       dialog.querySelector(".id-modal-shell")?.append(note);
     } finally {
       window.setTimeout(() => {

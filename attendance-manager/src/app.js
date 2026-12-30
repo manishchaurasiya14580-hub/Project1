@@ -282,7 +282,7 @@ if ("serviceWorker" in navigator) {
     });
 }
 const hindiTranslations = {
-  "Starting Aone Sharma Furniture…": "Aone Sharma Furniture शुरू हो रहा है…",
+  "Starting Aone Sharma Furniture…": "एवन शर्मा फर्नीचर शुरू हो रहा है…",
   "Welcome to your": "आपके",
   "workplace.": "कार्यस्थल में स्वागत है।",
   "FURNITURE CRAFT · TEAM ATTENDANCE": "फर्नीचर निर्माण · टीम उपस्थिति",
@@ -406,7 +406,7 @@ const hindiTranslations = {
   "No shift is configured yet. Ask the administrator to add a shift before checking in.": "अभी कोई शिफ़्ट निर्धारित नहीं है। चेक-इन से पहले व्यवस्थापक से शिफ़्ट जोड़ने को कहें।",
   "Protected by Firebase Authentication and Firestore security rules": "Firebase Authentication और Firestore सुरक्षा नियमों द्वारा सुरक्षित",
   "Protected by Firebase Authentication.": "Firebase Authentication द्वारा सुरक्षित।",
-  "AONE SHARMA FURNITURE · TEAM PORTAL": "Aone Sharma Furniture · टीम पोर्टल",
+  "AONE SHARMA FURNITURE · TEAM PORTAL": "एवन शर्मा फर्नीचर · टीम पोर्टल",
   "Crafted with care.": "सलीके से बनाया गया।",
   "Built by our people.": "हमारी टीम द्वारा बनाया गया।",
   "Every shift matters.": "हर शिफ़्ट महत्वपूर्ण है।",
@@ -670,7 +670,7 @@ const hindiTranslations = {
   "Switch language to English": "भाषा English में बदलें",
   "Open menu": "मेन्यू खोलें",
   "Workspace": "कार्यक्षेत्र",
-  "AONE SHARMA FURNITURE · SECURE WORKSPACE": "Aone Sharma Furniture · सुरक्षित कार्यक्षेत्र",
+  "AONE SHARMA FURNITURE · SECURE WORKSPACE": "एवन शर्मा फर्नीचर · सुरक्षित कार्यक्षेत्र",
   "Sun": "रवि",
   "Mon": "सोम",
   "Tue": "मंगल",
@@ -711,7 +711,7 @@ const hindiTranslations = {
   "English": "English",
   "Hindi": "हिन्दी",
   "MANUFACTURING & SHOWROOM": "निर्माण और शोरूम",
-  "Crafted inside Aone Sharma Furniture": "Aone Sharma Furniture के अंदर निर्मित",
+  "Crafted inside Aone Sharma Furniture": "एवन शर्मा फर्नीचर के अंदर निर्मित",
   "Precision 3D woodworking, heritage joinery, and bespoke furniture built by our people.": "सटीक 3D वुडवर्किंग, बेहतरीन जॉइनरी और हमारी टीम द्वारा निर्मित कस्टम फर्नीचर।",
   "Precision CNC Production": "सटीक CNC उत्पादन",
   "Automated solid walnut and teak shaping lines delivering consistent finish.": "सॉलिड वॉलनट और सागवान पर उच्च-सटीकता वाली CNC कटिंग और फिनिश।",
@@ -797,22 +797,75 @@ const hindiTranslations = {
   "ACTIVE FOR ALL STAFF": "सभी कर्मचारियों के लिए लागू",
   "Edit shift rules": "शिफ़्ट नियम बदलें",
   "10 hr duty": "10 घंटे ड्यूटी",
-  "One permanent shift for every employee — 9:00 AM to 7:00 PM (10 hours).": "सभी कर्मचारियों के लिए एक ही स्थायी शिफ़्ट — सुबह 9:00 से शाम 7:00 बजे (10 घंटे)।"
+  "One permanent shift for every employee — 9:00 AM to 7:00 PM (10 hours).": "सभी कर्मचारियों के लिए एक ही स्थायी शिफ़्ट — सुबह 9:00 से शाम 7:00 बजे (10 घंटे)।",
+  "AONE": "एवन",
+  "Aone": "एवन",
+  "SHARMA FURNITURE": "शर्मा फर्नीचर",
+  "Aone Sharma": "एवन शर्मा",
+  "Furniture": "फर्नीचर",
+  "Aone Sharma Furniture": "एवन शर्मा फर्नीचर",
+  "AONE SHARMA FURNITURE": "एवन शर्मा फर्नीचर",
+  "Aone Attendance": "एवन अटेंडेंस",
+  "Aone Sharma Furniture Attendance": "एवन शर्मा फर्नीचर अटेंडेंस",
+  "Aone Sharma Furniture Support": "एवन शर्मा फर्नीचर सपोर्ट",
+  "Aone Sharma Furniture home": "एवन शर्मा फर्नीचर होम",
+  "Aone Sharma Furniture logo": "एवन शर्मा फर्नीचर लोगो",
+  "Aone Sharma Furniture services, home visits, and manufacturing showcase": "एवन शर्मा फर्नीचर सेवाएँ, होम विज़िट और फैक्टरी शोकेस",
+  "Tap any topic below to instantly message Aone Sharma Furniture Support on WhatsApp.": "व्हाट्सऐप पर एवन शर्मा फर्नीचर सपोर्ट को तुरंत संदेश भेजने के लिए नीचे कोई भी विषय चुनें।",
+  "Notifications enabled! You'll get announcements, salary slips & updates.": "सूचनाएँ चालू हो गईं! आपको घोषणाएँ, सैलरी स्लिप और अपडेट मिलेंगे।",
+  "Phone push notifications are now active on this device.": "इस डिवाइस पर फ़ोन पुश सूचनाएँ अब चालू हैं।",
+  "New update from Aone Sharma Furniture.": "एवन शर्मा फर्नीचर की ओर से नया अपडेट।",
+  "Aone Attendance is already installed on this device.": "एवन अटेंडेंस इस डिवाइस में पहले से इंस्टॉल है।",
+  "Aone Attendance is being installed.": "एवन अटेंडेंस इंस्टॉल हो रहा है।",
+  "OFFICIAL STAFF ID CARD": "आधिकारिक कर्मचारी पहचान पत्र",
+  "Official Staff Identity Card": "आधिकारिक कर्मचारी पहचान पत्र",
+  "Scan For Attendance Portal": "अटेंडेंस पोर्टल के लिए स्कैन करें",
+  "Scan this QR code to open the Aone Sharma Furniture Attendance Portal and sign in securely.": "एवन शर्मा फर्नीचर अटेंडेंस पोर्टल खोलने और सुरक्षित साइन इन करने के लिए यह QR कोड स्कैन करें।",
+  "Emergency & Support Contact": "आपातकालीन और सपोर्ट संपर्क",
+  "Factory & WhatsApp": "फ़ैक्टरी और व्हाट्सऐप",
+  "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
+  "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
+  "Salary Slip": "सैलरी स्लिप",
+  "Employee Signature": "कर्मचारी हस्ताक्षर",
+  "Basic salary": "मूल वेतन",
+  "Allowances / Bonus": "भत्ते / बोनस",
+  "Earned salary": "अर्जित वेतन",
+  "Unpaid leave deduction": "बिना वेतन छुट्टी कटौती",
+  "Absent deduction": "अनुपस्थिति कटौती",
+  "Half-day deduction": "हाफ़-डे कटौती",
+  "Advance deduction": "एडवांस कटौती",
+  "Other deductions": "अन्य कटौती",
+  "Net payable": "शुद्ध देय राशि",
+  "Payment note:": "भुगतान नोट:",
+  "All Shifts": "सभी शिफ़्ट",
+  "Aone Sharma Furniture | Team Attendance": "एवन शर्मा फर्नीचर | टीम उपस्थिति"
 };
 const translationMap = new Map(Object.entries(hindiTranslations));
 const phraseTranslationEntries = Object.entries(hindiTranslations)
-  .filter(([english]) => english.includes(" ") && english.length >= 12)
+  .filter(([english]) => english.includes(" ") && english.length >= 10)
   .sort(([left], [right]) => right.length - left.length);
+const brandNameFallback = (text) => text
+  .replace(/Aone Sharma Furniture/gi, "एवन शर्मा फर्नीचर")
+  .replace(/Aone Sharma/gi, "एवन शर्मा")
+  .replace(/Aone Attendance/gi, "एवन अटेंडेंस")
+  .replace(/(?<![./@_-])\bAone\b(?![./@_-])/gi, "एवन");
 const translateText = (value) => {
   if (state.language !== "hi" || !value) return value;
   const trimmed = value.trim();
   if (!trimmed) return value;
   const exact = translationMap.get(trimmed);
   if (exact !== undefined) return value.replace(trimmed, exact);
-  return phraseTranslationEntries.reduce(
+  const phrased = phraseTranslationEntries.reduce(
     (text, [english, hindi]) => (text.includes(english) ? text.replaceAll(english, hindi) : text),
     value
   );
+  return brandNameFallback(phrased);
+};
+const brandLabel = () => state.language === "hi" ? "एवन शर्मा फर्नीचर" : "Aone Sharma Furniture";
+const syncDocumentTitle = () => {
+  document.title = state.language === "hi"
+    ? "एवन शर्मा फर्नीचर | टीम उपस्थिति"
+    : "Aone Sharma Furniture | Team Attendance";
 };
 
 function isUserContentNode(node) {
@@ -833,7 +886,7 @@ function localize(root) {
   if (root.nodeType === Node.ELEMENT_NODE) {
     for (const element of [root, ...root.querySelectorAll("*")]) {
       if (isUserContentNode(element)) continue;
-      for (const attribute of ["placeholder", "aria-label", "title"]) {
+      for (const attribute of ["placeholder", "aria-label", "title", "alt"]) {
         const value = element.getAttribute(attribute);
         if (value) {
           const translated = translateText(value);
@@ -848,6 +901,7 @@ function setLanguage(language) {
   state.language = language === "hi" ? "hi" : "en";
   localStorage.setItem(LANGUAGE_KEY, state.language);
   document.documentElement.lang = state.language;
+  syncDocumentTitle();
   const email = document.querySelector('input[name="emailAddress"]')?.value || state.emailAddress;
   const message = state.authMessage;
   if (state.user && appRoot.querySelector(".app-shell")) {
@@ -902,8 +956,9 @@ const localizationObserver = new MutationObserver((mutations) => {
 });
 localizationObserver.observe(appRoot, {
   subtree: true, childList: true, characterData: true, attributes: true,
-  attributeFilter: ["placeholder", "aria-label", "title"]
+  attributeFilter: ["placeholder", "aria-label", "title", "alt"]
 });
+syncDocumentTitle();
 document.documentElement.lang = state.language;
 const icons = {
   grid: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/></svg>',
@@ -2149,6 +2204,8 @@ function saveLocalNotifications() {
 async function showDeviceNotification(id, title, body) {
   try {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
+    title = translateText(title);
+    body = translateText(body);
     const options = {
       body,
       icon: "/icons/aone-192.png",
@@ -3058,7 +3115,7 @@ function requestCard(item, type) {
     : `<div class="request-dates">${dateLabel(item.date)} · Requested: ${escapeHtml(item.requestedCheckIn || "—")} / ${escapeHtml(item.requestedCheckOut || "—")}</div>`;
   const canReview = canReviewTeam() && (!state.manager || item.uid !== state.user.uid);
   const leaveWaHref = type === "leave" && !pending && canReviewTeam()
-    ? whatsAppUrl("", `Aone Sharma Furniture — Leave Update\nEmployee: ${employee?.fullName || item.employeeName || "Employee"}\nDates: ${item.startDate} to ${item.endDate} (${item.leaveType || "Leave"})\nStatus: ${String(item.status || "").toUpperCase()}`)
+    ? whatsAppUrl("", `${brandLabel()} — Leave Update\nEmployee: ${employee?.fullName || item.employeeName || "Employee"}\nDates: ${item.startDate} to ${item.endDate} (${item.leaveType || "Leave"})\nStatus: ${String(item.status || "").toUpperCase()}`)
     : "";
   return `<article class="request-card"><div class="request-main"><div class="request-symbol ${type}">${type === "leave" ? icons.calendar : icons.clock}</div><div><div class="request-title">${escapeHtml(type === "leave" ? "Leave request" : "Attendance correction")}${canReviewTeam() ? ` <span>· ${escapeHtml(employee?.fullName || item.employeeName || "Employee")}</span>` : ""}</div>${details}<p>${escapeHtml(item.reason)}</p><small>Submitted ${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : "just now"}${item.status === "approved" && type === "correction" ? " · Applied as an audited report adjustment; original check-in record remains unchanged." : ""}</small></div></div><div class="request-side">${badge(item.status || "Pending")}${canReview && pending ? `<div class="request-actions"><button class="button small outline" data-review="${type}:${escapeHtml(item.id)}:rejected">Reject</button><button class="button small primary" data-review="${type}:${escapeHtml(item.id)}:approved">Approve</button></div>` : ""}${leaveWaHref ? `<a class="button small outline" href="${escapeHtml(leaveWaHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : ""}</div></article>`;
 }
@@ -3131,7 +3188,7 @@ function supportPage() {
     : `${state.profile?.fullName || "Employee"} (${state.profile?.employeeId || "ID"}, ${state.profile?.department || "General"})`;
   const supportWaHref = whatsAppUrl(
     supportWaNumber,
-    `Hello Aone Sharma Furniture Support,\nFrom: ${supportSender}\nI need help with my attendance / account.`
+    `Hello ${brandLabel()} Support,\nFrom: ${supportSender}\nI need help with my attendance / account.`
   );
   const botTopics = [
     ["Attendance / Check-in help", "Attendance / Check-in issue"],
@@ -3149,7 +3206,7 @@ function supportPage() {
       <a class="button primary wa-bot-btn" href="${escapeHtml(supportWaHref)}" target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a>
     </div>
     <div class="wa-bot-chips">
-      ${botTopics.map(([label, topic]) => `<a class="wa-bot-chip" href="${escapeHtml(whatsAppUrl(supportWaNumber, `Hello Aone Sharma Furniture Support,\nFrom: ${supportSender}\nTopic: ${topic}\nPlease assist me.`))}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`).join("")}
+      ${botTopics.map(([label, topic]) => `<a class="wa-bot-chip" href="${escapeHtml(whatsAppUrl(supportWaNumber, `Hello ${brandLabel()} Support,\nFrom: ${supportSender}\nTopic: ${topic}\nPlease assist me.`))}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`).join("")}
     </div>
   </section>`;
   return `${headerBlock(state.admin ? "EMPLOYEE SUPPORT" : "GET HELP", title, description)}
@@ -3718,6 +3775,7 @@ function printSalarySlip(slipId) {
     </div>`;
 
   document.body.append(dialog);
+  localize(dialog);
   const closeDialog = () => {
     document.body.classList.remove("printing-salary-slip");
     dialog.close();
@@ -4727,7 +4785,7 @@ async function deleteAdvanceEntry(advanceId) {
 function shareSalaryWhatsApp(slipId) {
   const slip = state.salarySlips.find((item) => item.id === slipId);
   if (!slip) return;
-  const text = `Aone Sharma Furniture — Salary Slip (${slip.month})\nEmployee: ${slip.employeeName} (${slip.employeeId})\nWorking days: ${slip.workingDays} | Present: ${slip.presentDays} | Half days: ${slip.halfDays || 0} | Leave: ${(slip.paidLeaveDays || 0) + (slip.unpaidLeaveDays || 0)} | Absent: ${slip.absentDays}\nEarned: ${rupee(slip.earnedSalary)} | Overtime: ${rupee(slip.overtimePay)}\nAdvance deducted: ${rupee(slip.advanceDeduction)} | Other: ${rupee(slip.otherDeductions)}\nNet Payable: ${rupee(slip.netPay)}`;
+  const text = `${brandLabel()} — Salary Slip (${slip.month})\nEmployee: ${slip.employeeName} (${slip.employeeId})\nWorking days: ${slip.workingDays} | Present: ${slip.presentDays} | Half days: ${slip.halfDays || 0} | Leave: ${(slip.paidLeaveDays || 0) + (slip.unpaidLeaveDays || 0)} | Absent: ${slip.absentDays}\nEarned: ${rupee(slip.earnedSalary)} | Overtime: ${rupee(slip.overtimePay)}\nAdvance deducted: ${rupee(slip.advanceDeduction)} | Other: ${rupee(slip.otherDeductions)}\nNet Payable: ${rupee(slip.netPay)}`;
   window.open(whatsAppUrl("", text), "_blank", "noopener,noreferrer");
 }
 
@@ -4754,8 +4812,10 @@ function printEmployeeIdCard(uid) {
     employee,
     shiftName: employeeShift(employee)?.name || FACTORY_DEFAULT_SHIFT.name,
     company: state.settings?.company || {},
-    emergencyContact: contact
+    emergencyContact: contact,
+    language: state.language
   });
+  if (opened) localize(document.querySelector("#aone-id-card-dialog"));
   if (!opened) showToast("Allow pop-ups to print the ID card.", "error");
 }
 
@@ -4778,8 +4838,10 @@ function printAdminIdCard() {
       name: adminName,
       phone: state.settings?.company?.phone || "+91 70500 07624",
       relationship: "Owner / Admin"
-    }
+    },
+    language: state.language
   });
+  localize(document.querySelector("#aone-id-card-dialog"));
 }
 
 function resizeImageToDataUrl(file, size = 256) {
