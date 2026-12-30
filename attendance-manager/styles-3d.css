@@ -3986,3 +3986,44 @@ html.theme-dark .showcase-subhead .eyebrow {
 .photo-upload-btn {
   cursor: pointer;
 }
+
+/* Keep topbar controls on one crisp single line even on split/narrow screens */
+.topbar {
+  gap: 12px;
+}
+.topbar-right {
+  gap: 10px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.topbar-right .button,
+.topbar-right .language-toggle,
+.topbar-right .live-indicator,
+.topbar-right .user-chip,
+.breadcrumb {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.topbar-right .button,
+.topbar-right .language-toggle {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+@media (max-width: 1220px) {
+  .topbar-right .live-indicator,
+  .topbar-right .top-divider {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .topbar-right {
+    gap: 6px;
+  }
+  .topbar-right .button,
+  .topbar-right .language-toggle {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}
