@@ -26,11 +26,18 @@ export function evaluateGeofence(location, geofence) {
     return null;
   }
   const distance = Math.round(haversineMeters(location.latitude, location.longitude, gLat, gLon));
+  const rawAcc = Number(location.accuracyMeters || 0);
+  const accuracySlack = Number.isFinite(rawAcc) && rawAcc > 0 ? Math.min(150, Math.round(rawAcc)) : 0;
+  const effectiveDistance = Math.max(0, distance - accuracySlack);
+  const inside = effectiveDistance <= radius;
+  const accTag = accuracySlack > 0 ? ` · ±${Math.round(rawAcc)}m` : "";
   return {
     distanceMeters: distance,
-    inside: distance <= radius,
+    effectiveDistanceMeters: effectiveDistance,
+    accuracyMeters: Math.round(rawAcc),
+    inside,
     radiusMeters: radius,
-    label: distance <= radius ? `Inside factory (${distance}m)` : `Outside (${distance}m)`
+    label: inside ? `Inside factory (${distance}m${accTag})` : `Outside (${distance}m${accTag})`
   };
 }
 

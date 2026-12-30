@@ -70,7 +70,7 @@ const state = {
   notifications: [], liveNotifications: [], notificationPushEnabled: false, notificationPermission: "default",
   notificationSetupError: "",
   settings: null, auditLogs: [], busy: false, authFlow: false, workspaceRetrying: false,
-  checkInPending: false, checkOutPending: false,
+  checkInPending: false, checkOutPending: false, lastCheckError: null,
   language: localStorage.getItem(LANGUAGE_KEY) === "hi" ? "hi" : "en",
   theme: localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light",
   voiceEnabled: localStorage.getItem("aone-voice-enabled") !== "false",
@@ -1667,33 +1667,47 @@ async function retryWorkspace({ createEmployeeProfile = false } = {}) {
   }
 }
 
-function getOptionalCheckinLocation() {
-  if (!navigator.geolocation) {
-    return Promise.resolve({ location: null, message: "This device does not support location. Check-in can continue without it." });
-  }
-  return new Promise((resolve) => {
+function readPositionOnce(options) {
+  return new Promise((resolve, reject) => {
     try {
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          const location = {
-            latitude: Number(coords.latitude.toFixed(5)),
-            longitude: Number(coords.longitude.toFixed(5)),
-            accuracyMeters: Math.min(10000, Math.max(0, Number(coords.accuracy.toFixed(1))))
-          };
-          resolve({ location, message: "" });
-        },
-        (error) => {
-          const message = error.code === error.PERMISSION_DENIED
-            ? "Location permission was not granted. Enable GPS to verify your location."
-            : "Location could not be read. Check GPS signal and try again.";
-          resolve({ location: null, message });
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
-      );
-    } catch {
-      resolve({ location: null, message: "Location could not be requested." });
+      navigator.geolocation.getCurrentPosition(resolve, reject, options);
+    } catch (error) {
+      reject(error);
     }
   });
+}
+
+function toLocationObj(coords) {
+  return {
+    latitude: Number(coords.latitude.toFixed(5)),
+    longitude: Number(coords.longitude.toFixed(5)),
+    accuracyMeters: Math.min(10000, Math.max(0, Number((coords.accuracy || 0).toFixed(1))))
+  };
+}
+
+async function getOptionalCheckinLocation() {
+  if (!navigator.geolocation) {
+    return { location: null, message: "This device does not support location." };
+  }
+  try {
+    // Stage 1: Prefer high-accuracy GPS (allow short 15s cache to avoid indoor cold-lock hangs)
+    const pos = await readPositionOnce({ enableHighAccuracy: true, maximumAge: 15000, timeout: 10000 });
+    return { location: toLocationObj(pos.coords), message: "" };
+  } catch (error) {
+    if (error?.code === 1) {
+      return { location: null, message: "Location permission was denied. Allow Location in browser/site settings and retry." };
+    }
+    // Stage 2: Indoor fallback to fast network / Wi-Fi / cell location
+    try {
+      const fallback = await readPositionOnce({ enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
+      return { location: toLocationObj(fallback.coords), message: "" };
+    } catch (fallbackErr) {
+      if (fallbackErr?.code === 1) {
+        return { location: null, message: "Location permission was denied. Allow Location in browser/site settings and retry." };
+      }
+      return { location: null, message: "Could not get GPS signal indoors. Move closer to an open door/window, turn ON Phone Location, or request Admin remote approval." };
+    }
+  }
 }
 
 function isStrictGeofenceActive(geofence = state.settings?.geofence) {
@@ -2804,6 +2818,15 @@ function employeeOverview() {
     ${announcementPreview()}
     <section class="panel checkin-panel"><div class="panel-heading"><div><h2>Today's attendance</h2><p>Record your arrival and departure for today's shift.</p></div>${todayRecord ? badge(attendanceStatus(todayRecord, state.profile)) : badge("Not checked in")}</div>
       ${geofenceStatusBar}
+      ${state.lastCheckError ? `<div class="checkin-error-card" role="alert">
+        <b>${escapeHtml(state.lastCheckError.title || "Could not record attendance")}</b>
+        <p>${escapeHtml(state.lastCheckError.message)}</p>
+        <div class="checkin-error-links">
+          ${state.lastCheckError.myLocation ? `<a href="https://maps.google.com/?q=${state.lastCheckError.myLocation.latitude},${state.lastCheckError.myLocation.longitude}" target="_blank" rel="noopener noreferrer">My pin (${state.lastCheckError.myLocation.latitude}, ${state.lastCheckError.myLocation.longitude} · ±${Math.round(state.lastCheckError.myLocation.accuracyMeters || 0)}m)</a>` : ""}
+          ${state.lastCheckError.factoryLocation ? `<a href="https://maps.google.com/?q=${state.lastCheckError.factoryLocation.latitude},${state.lastCheckError.factoryLocation.longitude}" target="_blank" rel="noopener noreferrer">Factory pin (${state.lastCheckError.factoryLocation.latitude}, ${state.lastCheckError.factoryLocation.longitude})</a>` : ""}
+        </div>
+        ${todayRemote?.status !== "approved" && todayRemote?.status !== "pending" ? `<button type="button" class="button small outline" id="error-request-remote">Request Remote Approval</button>` : ""}
+      </div>` : ""}
       <p class="attendance-guidance">${state.language === "hi"
         ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। ओवरटाइम तभी शुरू होगा जब शिफ़्ट समाप्त हो और तय शिफ़्ट के पूरे घंटे काम हो जाएँ; देर से आने का समय पहले पूरा करना होगा।`
         : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Overtime starts after the shift ends and the full scheduled shift duration is worked; late arrival time is made up first.`}</p>
@@ -3650,6 +3673,7 @@ function bindPageActions() {
   document.querySelector("#admin-remote-grant-form")?.addEventListener("submit", grantRemoteApproval);
   document.querySelector("#remote-request-form")?.addEventListener("submit", submitRemoteRequest);
   document.querySelector("#quick-request-remote")?.addEventListener("click", quickRequestRemoteToday);
+  document.querySelector("#error-request-remote")?.addEventListener("click", quickRequestRemoteToday);
   document.querySelectorAll("[data-remote-review]").forEach((button) => button.addEventListener("click", () => reviewRemoteApproval(button.dataset.remoteReview)));
   document.querySelector("#print-my-id-card")?.addEventListener("click", () => printEmployeeIdCard(state.user.uid));
   document.querySelector("#apply-report")?.addEventListener("click", loadReport);
@@ -4742,36 +4766,29 @@ function captureAndSaveGeofence() {
   const statusEl = document.querySelector("#geofence-capture-status");
   if (statusEl) statusEl.textContent = "Reading high-accuracy GPS location…";
   setBusy(true);
-  navigator.geolocation.getCurrentPosition(
-    async ({ coords }) => {
-      const lat = Number(coords.latitude.toFixed(5));
-      const lon = Number(coords.longitude.toFixed(5));
-      const accuracy = Math.round(coords.accuracy || 0);
+  (async () => {
+    try {
+      const result = await getOptionalCheckinLocation();
+      if (!result.location) throw new Error(result.message || "Could not read GPS location.");
+      const { latitude: lat, longitude: lon, accuracyMeters: accuracy } = result.location;
       const form = document.querySelector("#geofence-form");
       const radiusMeters = 300;
       const geofence = { enabled: true, enforceStrict: true, latitude: lat, longitude: lon, radiusMeters };
       if (form?.elements?.radiusMeters) form.elements.radiusMeters.value = "300";
-      try {
-        await setDoc(doc(db, "settings", "factory"), { geofence, updatedAt: serverTimestamp() }, { merge: true });
-        await audit("settings.geofence.updated", "settings", "factory", { enabled: true, enforceStrict: true, radiusMeters, accuracy });
-        state.settings = { ...state.settings, geofence };
-        showToast(accuracy > 60
-          ? `Factory location saved (${radiusMeters}m). Note: GPS accuracy was ±${accuracy}m — for best precision, re-capture outdoors.`
-          : `Factory location saved (${lat}, ${lon} · ±${accuracy}m · strict ${radiusMeters}m).`);
-        renderWorkspace();
-      } catch (error) {
-        showToast(errorMessage(error), "error");
-      } finally {
-        setBusy(false);
-      }
-    },
-    () => {
+      await setDoc(doc(db, "settings", "factory"), { geofence, updatedAt: serverTimestamp() }, { merge: true });
+      await audit("settings.geofence.updated", "settings", "factory", { enabled: true, enforceStrict: true, radiusMeters, accuracy });
+      state.settings = { ...state.settings, geofence };
+      showToast(accuracy > 100
+        ? `Factory location saved (${radiusMeters}m). Note: GPS accuracy was ±${Math.round(accuracy)}m (probably Wi-Fi/laptop location) — best to capture outdoors on a phone!`
+        : `Factory location saved (${lat}, ${lon} · ±${Math.round(accuracy)}m · strict ${radiusMeters}m).`);
+      renderWorkspace();
+    } catch (error) {
+      if (statusEl) statusEl.textContent = errorMessage(error);
+      showToast(errorMessage(error), "error");
+    } finally {
       setBusy(false);
-      if (statusEl) statusEl.textContent = "Could not read GPS location. Allow Location permission in browser settings and retry.";
-      showToast("Could not read current location. Check browser GPS permission.", "error");
-    },
-    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
-  );
+    }
+  })();
 }
 
 function fillCurrentGeofence() {
@@ -5097,6 +5114,7 @@ async function checkIn() {
     return;
   }
   state.checkInPending = true;
+  state.lastCheckError = null;
   const button = document.querySelector("#checkin");
   if (button) {
     button.disabled = true;
@@ -5109,16 +5127,24 @@ async function checkIn() {
   const recordId = attendanceId(state.user.uid, now);
   const workDate = factoryLocalTime(now).date;
   const attendanceRef = doc(db, "attendance", recordId);
+  let lastGeoCtx = null;
+  let lastLoc = null;
   try {
-    const { geofence, remoteApproved, strict } = await liveCheckGeofenceContext(state.user.uid, workDate);
+    if (!shift) {
+      throw new Error("No shift is assigned to your account yet. Ask the administrator to assign a shift in Employees.");
+    }
+    const geoCtx = await liveCheckGeofenceContext(state.user.uid, workDate);
+    lastGeoCtx = geoCtx;
+    const { geofence, remoteApproved, strict } = geoCtx;
     const locationResult = await getOptionalCheckinLocation();
+    lastLoc = locationResult.location;
     if (strict && !remoteApproved) {
       if (!locationResult.location) {
-        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 300)}m of the factory. Enable Location permission or tap Request Remote Approval.`);
+        throw new Error(locationResult.message || `GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 300)}m of the factory.`);
       }
       const geo = evaluateGeofence(locationResult.location, geofence);
       if (geo && !geo.inside) {
-        throw new Error(`You are ${geo.distanceMeters}m away from the factory (limit: ${geo.radiusMeters}m). Check-in is allowed only inside ${geo.radiusMeters}m or with Admin remote approval.`);
+        throw new Error(`Your GPS shows ${geo.distanceMeters}m away from the saved factory pin (accuracy ±${geo.accuracyMeters}m, limit ${geo.radiusMeters}m). If you are at the factory, compare 'My pin' vs 'Factory pin' below — Admin may need to re-capture the factory pin on a phone outdoors or approve Remote Access.`);
       }
     }
     const created = await runTransaction(db, async (transaction) => {
@@ -5143,10 +5169,12 @@ async function checkIn() {
       return true;
     });
     if (!created) {
+      state.lastCheckError = null;
       await loadWorkspace();
       showToast("You have already checked in today.", "error");
       return;
     }
+    state.lastCheckError = null;
     await loadWorkspace();
     const record = state.attendance.find((item) => attendanceDate(item) === todayKey());
     const lateNow = record && isLate(record, state.profile);
@@ -5166,7 +5194,19 @@ async function checkIn() {
           ? "Late check-in recorded."
           : `Checked in${shift ? ` for ${shift.name}` : ""}.`);
   } catch (error) {
-    showToast(errorMessage(error), "error");
+    const detailed = error?.code === "permission-denied"
+      ? "Check-in was blocked by server rules. Compare 'My pin' vs 'Factory pin' below — the saved factory pin may be far from your GPS location, or your shift/profile may need Admin verification."
+      : errorMessage(error);
+    state.lastCheckError = {
+      title: "Check-in blocked",
+      message: detailed,
+      myLocation: lastLoc,
+      factoryLocation: lastGeoCtx?.geofence?.latitude != null && lastGeoCtx?.geofence?.longitude != null
+        ? { latitude: lastGeoCtx.geofence.latitude, longitude: lastGeoCtx.geofence.longitude }
+        : null
+    };
+    showToast(detailed, "error");
+    renderWorkspace();
   } finally {
     state.checkInPending = false;
     if (button?.isConnected) {
@@ -5191,6 +5231,7 @@ async function checkOut() {
     return;
   }
   state.checkOutPending = true;
+  state.lastCheckError = null;
   const button = document.querySelector("#checkout");
   if (button) {
     button.disabled = true;
@@ -5198,18 +5239,23 @@ async function checkOut() {
     button.dataset.originalText ||= button.textContent;
     button.textContent = translateText("Please wait…");
   }
+  let lastGeoCtx = null;
+  let lastLoc = null;
   try {
     const todayDate = factoryLocalTime().date;
     const recordWorkDate = record.workDate || attendanceDate(record);
-    const { geofence, remoteApproved, strict } = await liveCheckGeofenceContext(state.user.uid, todayDate, recordWorkDate);
+    const geoCtx = await liveCheckGeofenceContext(state.user.uid, todayDate, recordWorkDate);
+    lastGeoCtx = geoCtx;
+    const { geofence, remoteApproved, strict } = geoCtx;
     const locationResult = await getOptionalCheckinLocation();
+    lastLoc = locationResult.location;
     if (strict && !remoteApproved) {
       if (!locationResult.location) {
-        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 300)}m of the factory to check out. Enable Location or tap Request Remote Approval.`);
+        throw new Error(locationResult.message || `GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 300)}m of the factory to check out.`);
       }
       const geo = evaluateGeofence(locationResult.location, geofence);
       if (geo && !geo.inside) {
-        throw new Error(`You are ${geo.distanceMeters}m away from the factory (limit: ${geo.radiusMeters}m). Check-out is allowed only inside ${geo.radiusMeters}m or with Admin remote approval.`);
+        throw new Error(`Your GPS shows ${geo.distanceMeters}m away from the saved factory pin (accuracy ±${geo.accuracyMeters}m, limit ${geo.radiusMeters}m). Compare 'My pin' vs 'Factory pin' below or request Remote Access.`);
       }
     }
     const attendanceRef = doc(db, "attendance", record.id);
@@ -5226,10 +5272,12 @@ async function checkOut() {
       return true;
     });
     if (!checkedOut) {
+      state.lastCheckError = null;
       await loadWorkspace();
       showToast("You have already checked out today.", "error");
       return;
     }
+    state.lastCheckError = null;
     await loadWorkspace();
     const completedRecord = state.attendance.find((item) => item.id === record.id);
     const overtime = overtimeMinutes(completedRecord, state.profile);
@@ -5247,7 +5295,19 @@ async function checkOut() {
         ? "Checked out (Remote Approved). Have a great day!"
         : "Checked out. Have a great day!");
   } catch (error) {
-    showToast(error.code === "permission-denied" ? "Check-out was blocked. It may already be recorded." : errorMessage(error), "error");
+    const detailed = error?.code === "permission-denied"
+      ? "Check-out was blocked by server rules. Compare 'My pin' vs 'Factory pin' below, or ask Admin to re-capture the factory pin / approve Remote Access."
+      : errorMessage(error);
+    state.lastCheckError = {
+      title: "Check-out blocked",
+      message: detailed,
+      myLocation: lastLoc,
+      factoryLocation: lastGeoCtx?.geofence?.latitude != null && lastGeoCtx?.geofence?.longitude != null
+        ? { latitude: lastGeoCtx.geofence.latitude, longitude: lastGeoCtx.geofence.longitude }
+        : null
+    };
+    showToast(detailed, "error");
+    renderWorkspace();
   } finally {
     state.checkOutPending = false;
     if (button?.isConnected) {

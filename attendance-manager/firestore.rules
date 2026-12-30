@@ -94,8 +94,11 @@ service cloud.firestore {
     function locationWithinFactory(loc) {
       let g = factoryGeofence();
       let radius = g.get('radiusMeters', 300) is number ? g.get('radiusMeters', 300) : 300;
-      let latPad = (radius + 60) / 111000.0;
-      let lonPad = (radius + 60) / 85000.0;
+      let accSlack = loc.accuracyMeters is number && loc.accuracyMeters > 0
+        ? (loc.accuracyMeters < 150 ? loc.accuracyMeters : 150)
+        : 0;
+      let latPad = (radius + accSlack + 60) / 111000.0;
+      let lonPad = (radius + accSlack + 60) / 85000.0;
       return math.abs(loc.latitude - g.latitude) <= latPad
         && math.abs(loc.longitude - g.longitude) <= lonPad;
     }
