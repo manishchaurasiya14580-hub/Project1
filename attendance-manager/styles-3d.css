@@ -2253,7 +2253,7 @@ html.theme-dark .anniversary-chip {
   white-space: nowrap;
 }
 
-/* Strict 100m Factory Geofence & Admin Remote Approval UI */
+/* Strict 300m Factory Geofence & Admin Remote Approval UI */
 .geofence-status-bar {
   display: flex;
   flex-wrap: wrap;

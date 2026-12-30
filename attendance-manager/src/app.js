@@ -768,8 +768,8 @@ const hindiTranslations = {
   "Request Remote Approval": "रिमोट मंज़ूरी मांगें",
   "Allow Remote Today": "आज के लिए रिमोट अनुमति दें",
   "Allow Remote Check-in/Out": "रिमोट चेक-इन/आउट की अनुमति दें",
-  "Capture & Save Current Location (100m)": "अभी का लोकेशन सेव करें (100m)",
-  "Strict 100m geofence active": "100m फ़ैक्टरी सीमा लागू है",
+  "Capture & Save Current Location (300m)": "अभी का लोकेशन सेव करें (300m)",
+  "Strict 300m geofence active": "300m फ़ैक्टरी सीमा लागू है",
   "Remote check-in & check-out approved by Admin today": "आज के लिए एडमिन द्वारा रिमोट चेक-इन/आउट स्वीकृत है",
   "Remote approval requested — waiting for Admin": "रिमोट मंज़ूरी भेजी गई — एडमिन की पुष्टि का इंतज़ार",
   "Factory location not set yet": "फ़ैक्टरी लोकेशन अभी सेट नहीं है",
@@ -2781,7 +2781,7 @@ function employeeOverview() {
   const monthlySummary = monthlyAttendanceSummary(state.monthAttendance, state.leaves, today.slice(0, 7), state.profile);
   const geofence = state.settings?.geofence;
   const strictFence = isStrictGeofenceActive(geofence);
-  const fenceRadius = Math.max(20, Number(geofence?.radiusMeters || 100));
+  const fenceRadius = Math.max(20, Number(geofence?.radiusMeters || 300));
   const todayRemote = remoteApprovalFor(state.user.uid, today);
   const geofenceStatusBar = todayRemote?.status === "approved"
     ? `<div class="geofence-status-bar is-approved"><span class="geo-ico">${icons.check}</span><b>Remote check-in &amp; check-out approved by Admin today</b>${todayRemote.reason ? `<small>${escapeHtml(todayRemote.reason)}</small>` : ""}</div>`
@@ -2957,7 +2957,7 @@ function remoteApprovalsSection() {
       return `<article class="request-card"><div class="request-main"><div class="request-symbol clock">${icons.target}</div><div><div class="request-title">Remote check-in/out${state.admin ? ` <span>· ${escapeHtml(item.employeeName || "Employee")}</span>` : ""}</div><div class="request-dates">${dateLabel(item.date)}${state.admin ? ` · ${escapeHtml(item.department || "")}` : ""}</div><p>${escapeHtml(item.reason || "")}</p></div></div><div class="request-side">${statusBadge}${actions}</div></article>`;
     }).join("")
     : emptyState("No remote approvals", state.admin ? "Approve requests or grant remote check-in/out above." : "If you are working on-site away from the factory, request remote approval.", icons.clock);
-  return `<section class="panel requests-list"><div class="panel-heading"><div><h2>Remote / Off-site Check-in Approvals</h2><p>${state.admin ? "Let field/home-visit staff check in and check out from any location on approved dates." : "Request permission to check in and check out from outside the 100m factory area."}</p></div></div>${adminGrantForm}${cards}</section>`;
+  return `<section class="panel requests-list"><div class="panel-heading"><div><h2>Remote / Off-site Check-in Approvals</h2><p>${state.admin ? "Let field/home-visit staff check in and check out from any location on approved dates." : "Request permission to check in and check out from outside the 300m factory area."}</p></div></div>${adminGrantForm}${cards}</section>`;
 }
 
 function requestsPage() {
@@ -2967,7 +2967,7 @@ function requestsPage() {
     ${canSubmit ? `<div class="request-create-grid"><section class="panel request-form-panel"><h2>Request leave</h2><p>Send a request to your department manager or administrator.</p><form id="leave-form" class="stack-form compact"><label>Leave type<select name="leaveType"><option>Annual leave</option><option>Sick leave</option><option>Personal leave</option><option>Unpaid leave</option></select></label><div class="inline-fields"><label>From<input name="startDate" type="date" required min="${todayKey()}"></label><label>To<input name="endDate" type="date" required min="${todayKey()}"></label></div><label>Reason<textarea name="reason" required maxlength="500" rows="3"></textarea></label><button class="button primary" type="submit">Submit leave request</button></form></section>
     <section class="panel request-form-panel"><h2>Correct attendance</h2><p>Approved corrections appear in reports with an audit trail; the original check-in record is preserved.</p><form id="correction-form" class="stack-form compact"><label>Attendance date<input name="date" type="date" required max="${todayKey()}"></label><div class="inline-fields"><label>Requested check-in<input name="requestedCheckIn" type="time"></label><label>Requested check-out<input name="requestedCheckOut" type="time"></label></div><label>Reason<textarea name="reason" required maxlength="500" rows="3"></textarea></label><button class="button outline" type="submit">Submit correction</button></form></section>
     <section class="panel request-form-panel"><h2>Request a shift swap</h2><p>Choose a teammate in your department. They must accept before a manager reviews it.</p><form id="shift-swap-form" class="stack-form compact"><label>Teammate<select name="toUid" required><option value="">Choose a teammate</option>${state.employees.filter((person) => person.id !== state.user.uid && person.active).map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.fullName)} · ${escapeHtml(selectedShift(person.shiftId)?.name || "No shift")}</option>`).join("")}</select></label><label>Swap date<input name="date" type="date" required min="${todayKey()}"></label><button class="button outline" type="submit">Request shift swap</button></form></section>
-    <section class="panel request-form-panel"><h2>Request remote check-in</h2><p>For home visits, modular kitchen fittings or work away from the 100m factory boundary.</p><form id="remote-request-form" class="stack-form compact"><label>Date<input name="date" type="date" required min="${todayKey()}" value="${todayKey()}"></label><label>Reason / Site location<textarea name="reason" required maxlength="300" rows="3" placeholder="e.g. Modular kitchen fitting at customer home"></textarea></label><button class="button outline" type="submit">Request Remote Approval</button></form></section></div>` : ""}
+    <section class="panel request-form-panel"><h2>Request remote check-in</h2><p>For home visits, modular kitchen fittings or work away from the 300m factory boundary.</p><form id="remote-request-form" class="stack-form compact"><label>Date<input name="date" type="date" required min="${todayKey()}" value="${todayKey()}"></label><label>Reason / Site location<textarea name="reason" required maxlength="300" rows="3" placeholder="e.g. Modular kitchen fitting at customer home"></textarea></label><button class="button outline" type="submit">Request Remote Approval</button></form></section></div>` : ""}
     ${remoteApprovalsSection()}
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Leave requests</h2><p>${canReviewTeam() ? "Requests from your department" : "Your submitted leave requests"}</p></div></div>${state.leaves.length ? state.leaves.map((item) => requestCard(item, "leave")).join("") : emptyState("No leave requests", "Requests will appear here.", icons.calendar)}</section>
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Attendance corrections</h2><p>${canReviewTeam() ? "Review requests from your department" : "Your submitted correction requests"}</p></div></div>${corrections.length ? corrections.map((item) => requestCard(item, "correction")).join("") : emptyState("No correction requests", "Correction requests will appear here.", icons.clock)}</section>
@@ -3250,19 +3250,19 @@ function settingsPage() {
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Holiday &amp; festival calendar</h2><p>Holidays are excluded from absences and salary deductions automatically.</p></div></div>
       <form id="holiday-form" class="inline-add-form"><label>Date<input name="date" type="date" required></label><label>Festival / Holiday name<input name="name" maxlength="80" placeholder="Diwali, Holi, Independence Day" required></label><button class="button primary" type="submit">Add holiday</button></form>
       ${holidays.length ? `<div class="holiday-chips">${holidays.map((item) => `<span class="holiday-chip"><b>${escapeHtml(item.name)}</b><small>${dateLabel(item.date)}</small><button type="button" class="chip-remove" data-delete-holiday="${escapeHtml(item.date)}" aria-label="Remove ${escapeHtml(item.name)}">${icons.close}</button></span>`).join("")}</div>` : `<p class="form-help">No holidays configured yet.</p>`}</section>
-    <section class="panel settings-section"><div class="panel-heading"><div><h2>Factory geofence (100m GPS check-in &amp; check-out)</h2><p>Stand physically at your factory gate and tap <b>Capture &amp; Save Current Location (100m)</b>. Employees can check in/out only inside this radius unless you approve remote access.</p></div>${geofence.latitude != null && geofence.longitude != null ? `<a class="button small outline" href="https://maps.google.com/?q=${Number(geofence.latitude)},${Number(geofence.longitude)}" target="_blank" rel="noopener noreferrer">Open pin in Maps</a>` : `<span class="badge pending">Factory location not set yet</span>`}</div>
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Factory geofence (300m GPS check-in &amp; check-out)</h2><p>Stand physically at your factory gate and tap <b>Capture &amp; Save Current Location (300m)</b>. Employees can check in/out only inside this radius unless you approve remote access.</p></div>${geofence.latitude != null && geofence.longitude != null ? `<a class="button small outline" href="https://maps.google.com/?q=${Number(geofence.latitude)},${Number(geofence.longitude)}" target="_blank" rel="noopener noreferrer">Open pin in Maps</a>` : `<span class="badge pending">Factory location not set yet</span>`}</div>
       <div class="geofence-guide-box">
         <b>How to set your factory location:</b>
-        <span>1. Stand at your factory with GPS ON. &nbsp;2. Tap <b>Capture &amp; Save Current Location (100m)</b> and allow Location permission. &nbsp;3. Verify the pin in Google Maps. (To let field staff check in from a client's home, approve them under <b>Requests</b> or click <b>Allow Remote</b> in <b>Employees</b>.)</span>
+        <span>1. Stand at your factory with GPS ON. &nbsp;2. Tap <b>Capture &amp; Save Current Location (300m)</b> and allow Location permission. &nbsp;3. Verify the pin in Google Maps. (To let field staff check in from a client's home, approve them under <b>Requests</b> or click <b>Allow Remote</b> in <b>Employees</b>.)</span>
       </div>
       <form id="geofence-form" class="form-grid">
         <label class="field-full toggle-row"><input type="checkbox" name="enabled" ${geofence.enabled ? "checked" : ""}><span>Enable factory geofence tracking</span></label>
         <label class="field-full toggle-row"><input type="checkbox" name="enforceStrict" ${geofence.enforceStrict ? "checked" : ""}><span>Strict mode: Only allow check-in &amp; check-out inside radius (unless Admin approves remote)</span></label>
         <label>Latitude<input name="latitude" type="number" step="0.00001" placeholder="Stand at factory & tap Capture" value="${geofence.latitude ?? ""}"></label>
         <label>Longitude<input name="longitude" type="number" step="0.00001" placeholder="Stand at factory & tap Capture" value="${geofence.longitude ?? ""}"></label>
-        <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 100)}"></label>
-        <div class="field-full modal-actions"><button type="button" class="button primary" id="capture-save-geofence">Capture &amp; Save Current Location (100m)</button><button type="button" class="button outline" id="use-current-geofence">Fill location only</button><button class="button outline" type="submit">Save geofence</button></div>
-      </form><p id="geofence-capture-status" class="form-help" aria-live="polite">${geofence.latitude != null && geofence.longitude != null ? `Saved pin: ${Number(geofence.latitude).toFixed(5)}, ${Number(geofence.longitude).toFixed(5)} · Radius: ${Number(geofence.radiusMeters || 100)}m · Mode: ${geofence.enforceStrict ? "Strict (block outside)" : "Informational only"}` : "No factory coordinates saved yet. Employees are not blocked until you save a location."}</p></section>
+        <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 300)}"></label>
+        <div class="field-full modal-actions"><button type="button" class="button primary" id="capture-save-geofence">Capture &amp; Save Current Location (300m)</button><button type="button" class="button outline" id="use-current-geofence">Fill location only</button><button class="button outline" type="submit">Save geofence</button></div>
+      </form><p id="geofence-capture-status" class="form-help" aria-live="polite">${geofence.latitude != null && geofence.longitude != null ? `Saved pin: ${Number(geofence.latitude).toFixed(5)}, ${Number(geofence.longitude).toFixed(5)} · Radius: ${Number(geofence.radiusMeters || 300)}m · Mode: ${geofence.enforceStrict ? "Strict (block outside)" : "Informational only"}` : "No factory coordinates saved yet. Employees are not blocked until you save a location."}</p></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Shift schedule</h2><p>Grace periods and absence deadlines determine the daily status summary.</p></div><button class="button outline" id="add-shift">${icons.plus} Add shift</button></div><div class="notice info">Overtime is calculated automatically for minutes after the assigned shift's scheduled end.</div>
       ${state.shifts.length ? `<div class="shift-list">${state.shifts.map((shift) => `<div class="shift-row"><span class="shift-symbol">${icons.clock}</span><div><b>${escapeHtml(shift.name)}</b><small>${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))} · ${Number(shift.graceMinutes)} min grace</small></div><span class="deadline-label">Absence after ${Number(shift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(shift.id)}">Edit</button></div>`).join("")}</div>` : emptyState("No shifts configured", "Add the factory's first shift to get started.", icons.clock)}
       <div id="shift-dialog-root"></div></section>
@@ -4707,7 +4707,7 @@ async function saveGeofenceSettings(event) {
   const rawLon = form.elements.longitude.value.trim();
   const latitude = rawLat === "" ? NaN : Number(rawLat);
   const longitude = rawLon === "" ? NaN : Number(rawLon);
-  const radiusMeters = Math.max(20, Math.min(5000, Number(form.elements.radiusMeters.value || 100)));
+  const radiusMeters = Math.max(20, Math.min(5000, Number(form.elements.radiusMeters.value || 300)));
   if ((enabled || enforceStrict) && (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180)) {
     showToast("Stand at the factory and capture valid latitude and longitude coordinates first.", "error");
     return;
@@ -4748,8 +4748,9 @@ function captureAndSaveGeofence() {
       const lon = Number(coords.longitude.toFixed(5));
       const accuracy = Math.round(coords.accuracy || 0);
       const form = document.querySelector("#geofence-form");
-      const radiusMeters = Math.max(20, Math.min(5000, Number(form?.elements?.radiusMeters?.value || 100)));
+      const radiusMeters = 300;
       const geofence = { enabled: true, enforceStrict: true, latitude: lat, longitude: lon, radiusMeters };
+      if (form?.elements?.radiusMeters) form.elements.radiusMeters.value = "300";
       try {
         await setDoc(doc(db, "settings", "factory"), { geofence, updatedAt: serverTimestamp() }, { merge: true });
         await audit("settings.geofence.updated", "settings", "factory", { enabled: true, enforceStrict: true, radiusMeters, accuracy });
@@ -4791,7 +4792,7 @@ function fillCurrentGeofence() {
       form.elements.longitude.value = lon;
       form.elements.enabled.checked = true;
       if (form.elements.enforceStrict) form.elements.enforceStrict.checked = true;
-      if (!form.elements.radiusMeters.value) form.elements.radiusMeters.value = "100";
+      if (!form.elements.radiusMeters.value || form.elements.radiusMeters.value === "100") form.elements.radiusMeters.value = "300";
       if (statusEl) statusEl.textContent = `Captured ${lat}, ${lon} (±${accuracy}m). Click Save geofence to apply.`;
       showToast(`Current location filled (±${accuracy}m). Click Save geofence to apply.`);
     },
@@ -5113,7 +5114,7 @@ async function checkIn() {
     const locationResult = await getOptionalCheckinLocation();
     if (strict && !remoteApproved) {
       if (!locationResult.location) {
-        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 100)}m of the factory. Enable Location permission or tap Request Remote Approval.`);
+        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 300)}m of the factory. Enable Location permission or tap Request Remote Approval.`);
       }
       const geo = evaluateGeofence(locationResult.location, geofence);
       if (geo && !geo.inside) {
@@ -5204,7 +5205,7 @@ async function checkOut() {
     const locationResult = await getOptionalCheckinLocation();
     if (strict && !remoteApproved) {
       if (!locationResult.location) {
-        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 100)}m of the factory to check out. Enable Location or tap Request Remote Approval.`);
+        throw new Error(`GPS location is required to verify you are within ${Number(geofence?.radiusMeters || 300)}m of the factory to check out. Enable Location or tap Request Remote Approval.`);
       }
       const geo = evaluateGeofence(locationResult.location, geofence);
       if (geo && !geo.inside) {

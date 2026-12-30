@@ -20,7 +20,7 @@ export function evaluateGeofence(location, geofence) {
   if (!geofence?.enabled) return null;
   const gLat = Number(geofence.latitude);
   const gLon = Number(geofence.longitude);
-  const radius = Math.max(20, Number(geofence.radiusMeters || 150));
+  const radius = Math.max(20, Number(geofence.radiusMeters || 300));
   if (!Number.isFinite(gLat) || !Number.isFinite(gLon)) return null;
   if (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) {
     return null;
