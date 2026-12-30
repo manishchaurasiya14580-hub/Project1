@@ -61,6 +61,15 @@ if (typeof window !== "undefined" && [
 const toastRoot = document.querySelector("#toast-root");
 const LANGUAGE_KEY = "forgepoint-language";
 const THEME_KEY = "aone-theme";
+const FACTORY_DEFAULT_SHIFT = Object.freeze({
+  id: "factory-main-shift",
+  name: "Factory Shift (9 AM – 7 PM)",
+  startTime: "09:00",
+  endTime: "19:00",
+  graceMinutes: 10,
+  absentAfterMinutes: 120,
+  halfDayHours: 5
+});
 const state = {
   user: null, profile: null, admin: false, manager: false, page: "overview",
   employees: [], shifts: [], attendance: [], monthAttendance: [], leaves: [], corrections: [], announcements: [],
@@ -782,7 +791,13 @@ const hindiTranslations = {
   "Full attendance": "पूरी उपस्थिति",
   "Full history": "पूरा इतिहास",
   "View all": "सभी देखें",
-  "Not now": "अभी नहीं"
+  "Not now": "अभी नहीं",
+  "Factory Shift (9 AM – 7 PM)": "फ़ैक्टरी शिफ़्ट (सुबह 9 – शाम 7)",
+  "Permanent Factory Shift": "स्थायी फ़ैक्टरी शिफ़्ट",
+  "ACTIVE FOR ALL STAFF": "सभी कर्मचारियों के लिए लागू",
+  "Edit shift rules": "शिफ़्ट नियम बदलें",
+  "10 hr duty": "10 घंटे ड्यूटी",
+  "One permanent shift for every employee — 9:00 AM to 7:00 PM (10 hours).": "सभी कर्मचारियों के लिए एक ही स्थायी शिफ़्ट — सुबह 9:00 से शाम 7:00 बजे (10 घंटे)।"
 };
 const translationMap = new Map(Object.entries(hindiTranslations));
 const phraseTranslationEntries = Object.entries(hindiTranslations)
@@ -954,17 +969,25 @@ const shiftTimeLabel = (value) => {
   });
 };
 const minutesOfDay = (value) => {
-  const [hours, minutes] = String(value || "08:00").split(":").map(Number);
+  const [hours, minutes] = String(value || FACTORY_DEFAULT_SHIFT.startTime).split(":").map(Number);
   return hours * 60 + minutes;
 };
 const emailKey = (email) => email.trim().toLowerCase();
+const getDefaultFactoryShift = () => state.shifts.find((shift) => shift.id === FACTORY_DEFAULT_SHIFT.id) || FACTORY_DEFAULT_SHIFT;
+const availableShiftOptions = () => {
+  const primary = getDefaultFactoryShift();
+  const others = state.shifts.filter((shift) => shift.id !== FACTORY_DEFAULT_SHIFT.id);
+  return [primary, ...others];
+};
 const selectedShift = (shiftId) => shiftId ? state.shifts.find((shift) => shift.id === shiftId) : undefined;
 const employeeShift = (employee) => {
-  if (!employee) return undefined;
+  if (!employee) return getDefaultFactoryShift();
   if (employee.id === state.profile?.id) {
-    return selectedShift(state.effectiveShiftId) || selectedShift(employee.shiftId);
+    return selectedShift(state.effectiveShiftId)
+      || selectedShift(employee.shiftId)
+      || getDefaultFactoryShift();
   }
-  return selectedShift(employee.shiftId);
+  return selectedShift(employee.shiftId) || getDefaultFactoryShift();
 };
 const canReviewTeam = () => state.admin || state.manager;
 const isStandaloneApp = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
@@ -1026,7 +1049,7 @@ const attendanceStatus = (record, employee) => {
   if (!record?.checkIn) return "Absent";
   const shift = selectedShift(record.shiftId) || employeeShift(employee);
   if (record.checkOut) {
-    const halfDayMs = Number(shift?.halfDayHours || 4) * 60 * 60 * 1000;
+    const halfDayMs = Number(shift?.halfDayHours || FACTORY_DEFAULT_SHIFT.halfDayHours) * 60 * 60 * 1000;
     if (record.checkOut.toDate() - record.checkIn.toDate() < halfDayMs) return "Half day";
     return isLate(record, employee) ? "Late" : "Complete";
   }
@@ -1837,6 +1860,43 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
     state.emergencyContacts = contacts.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.employees = users.docs.map((item) => ({ id: item.id, ...item.data(), emergencyContact: contactsByUid.get(item.id) || null }));
     state.shifts = shifts.docs.map((item) => ({ id: item.id, ...item.data() }));
+    // Permanently ensure one factory shift (9:00 AM – 7:00 PM) exists and applies to every employee.
+    let permanentShift = state.shifts.find((item) => item.id === FACTORY_DEFAULT_SHIFT.id);
+    if (!permanentShift) {
+      try {
+        await setDoc(doc(db, "shifts", FACTORY_DEFAULT_SHIFT.id), {
+          name: FACTORY_DEFAULT_SHIFT.name,
+          startTime: FACTORY_DEFAULT_SHIFT.startTime,
+          endTime: FACTORY_DEFAULT_SHIFT.endTime,
+          graceMinutes: FACTORY_DEFAULT_SHIFT.graceMinutes,
+          absentAfterMinutes: FACTORY_DEFAULT_SHIFT.absentAfterMinutes,
+          halfDayHours: FACTORY_DEFAULT_SHIFT.halfDayHours,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        permanentShift = { ...FACTORY_DEFAULT_SHIFT };
+        state.shifts = [permanentShift, ...state.shifts.filter((item) => item.id !== FACTORY_DEFAULT_SHIFT.id)];
+        await audit("shift.seeded", "shift", FACTORY_DEFAULT_SHIFT.id, { schedule: "09:00-19:00" }).catch(() => {});
+      } catch (error) {
+        console.warn("Could not seed permanent factory shift.", error);
+      }
+    }
+    const employeesToUnify = state.employees.filter((emp) => emp.shiftId !== FACTORY_DEFAULT_SHIFT.id);
+    if (permanentShift && employeesToUnify.length) {
+      try {
+        for (const chunk of chunks(employeesToUnify, 150)) {
+          const batch = writeBatch(db);
+          for (const emp of chunk) {
+            batch.update(doc(db, "users", emp.id), { shiftId: FACTORY_DEFAULT_SHIFT.id, updatedAt: serverTimestamp() });
+          }
+          await batch.commit();
+        }
+        state.employees = state.employees.map((emp) => ({ ...emp, shiftId: FACTORY_DEFAULT_SHIFT.id }));
+        await audit("shift.permanentUnified", "shift", FACTORY_DEFAULT_SHIFT.id, { count: employeesToUnify.length }).catch(() => {});
+        showToast(`Permanent 9 AM – 7 PM shift applied to ${employeesToUnify.length} employee(s).`);
+      } catch (error) {
+        console.warn("Could not unify employee shifts.", error);
+      }
+    }
     if (!settings.exists()) {
       state.settings = { workingDays: [1, 2, 3, 4, 5, 6] };
       await setDoc(doc(db, "settings", "factory"), { workingDays: [1, 2, 3, 4, 5, 6], updatedAt: serverTimestamp() }, { merge: true });
@@ -1881,8 +1941,7 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
         renderEmployeeProfileSetup();
         return;
       }
-      const availableShifts = await getDocs(collection(db, "shifts"));
-      const shiftId = availableShifts.docs[0]?.id || "";
+      const shiftId = FACTORY_DEFAULT_SHIFT.id;
       const fullName = state.user.displayName?.trim() || email.split("@")[0] || phoneNumber;
       const authPhoto = validPhotoUrl(state.user.photoURL || "");
       await setDoc(doc(db, "users", state.user.uid), {
@@ -1933,7 +1992,7 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
       .map((item) => ({ id: item.id, ...item.data() }))
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
     state.shifts = shifts.docs.map((item) => ({ id: item.id, ...item.data() }));
-    state.effectiveShiftId = assignment.exists() ? assignment.data().shiftId : state.profile.shiftId;
+    state.effectiveShiftId = FACTORY_DEFAULT_SHIFT.id;
     state.attendance = attendance.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.monthAttendance = state.attendance;
     state.leaves = leaves.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -1968,9 +2027,6 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
     state.settings = settings.exists()
       ? { ...settings.data(), attendanceMode: "standard", station: null }
       : { workingDays: [1, 2, 3, 4, 5, 6] };
-    if (!state.profile.shiftId) {
-      showToast("No shift is configured yet. Ask the administrator to add a shift before checking in.", "error");
-    }
   }
   state.notificationPermission = "Notification" in window ? Notification.permission : "unsupported";
   const pushTokens = await getDocs(collection(db, "users", state.user.uid, "pushTokens"));
@@ -2166,11 +2222,7 @@ function subscribeBroadcastAndPayrollUpdates() {
       state.profile = nextProfile;
       state.manager = nextProfile.role === "manager";
       if (nextProfile.shiftId !== prevShiftId) {
-        state.effectiveShiftId = nextProfile.shiftId || "";
-        if (!profileInit && nextProfile.shiftId) {
-          const matched = selectedShift(nextProfile.shiftId);
-          showToast(matched ? `Shift assigned: ${matched.name}` : "Your shift assignment was updated.");
-        }
+        state.effectiveShiftId = FACTORY_DEFAULT_SHIFT.id;
       }
       if (!profileInit && (nextProfile.shiftId !== prevShiftId || nextProfile.active !== prevActive)) {
         renderWorkspace();
@@ -2705,7 +2757,7 @@ function adminOverview() {
     : `${String(Math.floor(averageCheckInMinutes / 60)).padStart(2, "0")}:${String(averageCheckInMinutes % 60).padStart(2, "0")}`;
   const earlyCheckIns = presentRecords.filter((record) => {
     const employee = state.employees.find((item) => item.id === record.uid);
-    const shift = selectedShift(assignmentByUid.get(record.uid) || employee?.shiftId);
+    const shift = selectedShift(assignmentByUid.get(record.uid) || employee?.shiftId) || getDefaultFactoryShift();
     return shift && factoryLocalTime(record.checkIn.toDate()).minute < minutesOfDay(shift.startTime);
   }).length;
   const earlyPercentage = presentRecords.length ? Math.round(earlyCheckIns / presentRecords.length * 100) : 0;
@@ -2829,7 +2881,7 @@ function weeklyBars() {
 function employeeOverview() {
   const today = todayKey();
   const todayRecord = state.attendance.find((record) => attendanceDate(record) === today);
-  const shift = employeeShift(state.profile);
+  const shift = employeeShift(state.profile) || getDefaultFactoryShift();
   const monthlySummary = monthlyAttendanceSummary(state.monthAttendance, state.leaves, today.slice(0, 7), state.profile);
   const geofence = state.settings?.geofence;
   const strictFence = isStrictGeofenceActive(geofence);
@@ -2848,16 +2900,9 @@ function employeeOverview() {
   const pushOptInBanner = ("Notification" in window && Notification.permission === "default" && localStorage.getItem("aone-push-prompt-dismissed") !== "1")
     ? `<section class="panel push-optin-banner"><div><b>Turn on phone alerts</b><small>Get instant notifications for announcements, salary slips, advances &amp; remote approvals.</small></div><div class="push-optin-actions"><button type="button" class="button primary small" id="quick-enable-notifications">Enable alerts</button><button type="button" class="button outline small" id="dismiss-push-prompt">Not now</button></div></section>`
     : "";
-  const shiftDiag = !shift
-    ? `<div class="shift-diag-box">
-        <small>Account: <b>${escapeHtml(state.user?.email || "—")}</b> · ID: <b>${escapeHtml(state.profile?.employeeId || "—")}</b></small>
-        <small>Stored shiftId: <b>${escapeHtml(state.profile?.shiftId || "(empty)")}</b> · Effective: <b>${escapeHtml(state.effectiveShiftId || "(empty)")}</b> · Shifts loaded: <b>${state.shifts.length}</b></small>
-        <button type="button" class="button small outline" id="refresh-shift-status">${icons.refresh}<span>Refresh Shift Status</span></button>
-      </div>`
-    : "";
   return `${headerBlock("EMPLOYEE WORKSPACE", `Good morning, ${escapeHtml(state.profile.fullName.split(" ")[0])}.`, `${dateLabel(today)} · ${escapeHtml(state.profile.department)} department`)}
     ${pushOptInBanner}
-    <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift?.name || "Shift not assigned")}</h2><p>${shift ? `<span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))}</span> · ${Number(shift.graceMinutes || 0)} min grace period` : "Contact your administrator to configure your shift."}</p>${shiftDiag}</div><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div><div class="shift-clock">${icons.clock}</div></div>
+    <div class="employee-welcome"><div><div class="eyebrow light">YOUR SHIFT TODAY</div><h2>${escapeHtml(shift.name)}</h2><p><span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))}</span> · ${Number(shift.graceMinutes || 0)} min grace period</p></div><div class="hero-3d-stage" aria-hidden="true"><canvas class="hero-3d-canvas" id="hero-3d-canvas"></canvas></div><div class="shift-clock">${icons.clock}</div></div>
     <div class="stat-grid employee-stats"><article class="stat-card"><div class="stat-top"><span>Present</span><span class="stat-icon blue">${icons.grid}</span></div><strong>${monthlySummary.present}</strong><small>Days this month</small></article><article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon orange">${icons.clock}</span></div><strong>${monthlySummary.late}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Approved leave</span><span class="stat-icon green">${icons.check}</span></div><strong>${monthlySummary.leaveDays}</strong><small>Workdays this month</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon blue">${icons.clock}</span></div><strong>${formatOvertime(monthlySummary.overtime)}</strong><small>Recorded this month</small></article></div>
     <section class="panel monthly-overview-panel"><div class="panel-heading"><div><h2>This month's calendar</h2><p>Daily attendance status · ${escapeHtml(today.slice(0, 7))}</p></div><button class="link-button" data-goto="attendance"><span>Full attendance</span>${icons.arrowRight}</button></div>${attendanceCalendar(today.slice(0, 7), monthlySummary.records, state.profile, state.leaves)}</section>
     ${announcementPreview()}
@@ -2876,7 +2921,7 @@ function employeeOverview() {
         ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। ओवरटाइम तभी शुरू होगा जब शिफ़्ट समाप्त हो और तय शिफ़्ट के पूरे घंटे काम हो जाएँ; देर से आने का समय पहले पूरा करना होगा।`
         : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Overtime starts after the shift ends and the full scheduled shift duration is worked; late arrival time is made up first.`}</p>
       <div class="time-cards"><div><span>CHECK IN</span><b>${todayRecord ? timeLabel(todayRecord.checkIn) : "--:--"}</b></div><div><span>CHECK OUT</span><b>${todayRecord?.checkOut ? timeLabel(todayRecord.checkOut) : "--:--"}</b></div><div><span>SHIFT</span><b><span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift?.startTime))}${shift ? ` – ${escapeHtml(shiftTimeLabel(shift.endTime))}` : ""}</span></b></div><div><span>OVERTIME</span><b>${todayRecord?.checkOut ? formatOvertime(overtimeMinutes(todayRecord, state.profile)) : "—"}</b></div></div>
-      ${todayRecord && !todayRecord.checkOut ? `<div id="live-shift-timer" class="live-shift-timer" data-checkin-ms="${todayRecord.checkIn.toDate().getTime()}" data-shift-start="${escapeHtml(shift?.startTime || "08:00")}" data-shift-end="${escapeHtml(shift?.endTime || "16:00")}"><div class="live-timer-row"><div><small>ELAPSED TIME</small><b id="timer-elapsed">00:00:00</b></div><div><small id="timer-rem-label">REMAINING</small><b id="timer-remaining">--:--:--</b></div></div><div class="live-timer-track"><span id="timer-progress"></span></div></div>` : ""}
+      ${todayRecord && !todayRecord.checkOut ? `<div id="live-shift-timer" class="live-shift-timer" data-checkin-ms="${todayRecord.checkIn.toDate().getTime()}" data-shift-start="${escapeHtml(shift.startTime)}" data-shift-end="${escapeHtml(shift.endTime)}"><div class="live-timer-row"><div><small>ELAPSED TIME</small><b id="timer-elapsed">00:00:00</b></div><div><small id="timer-rem-label">REMAINING</small><b id="timer-remaining">--:--:--</b></div></div><div class="live-timer-track"><span id="timer-progress"></span></div></div>` : ""}
       <div class="checkin-actions">${!todayRecord ? `<button id="checkin" class="button primary" ${state.checkInPending ? 'disabled aria-busy="true"' : ''}>${icons.check}<span>${state.checkInPending ? "Please wait…" : "Check in now"}</span></button>` : !todayRecord.checkOut ? `<button id="checkout" class="button primary" ${state.checkOutPending ? 'disabled aria-busy="true"' : ''}>${icons.logout}<span>${state.checkOutPending ? "Please wait…" : "Check out"}</span></button>` : `<span class="success-note">${icons.check}<span>Your attendance for today is complete.</span></span>`}<button type="button" id="voice-toggle" class="button outline small voice-toggle" aria-pressed="${state.voiceEnabled}">${state.voiceEnabled ? "Voice alerts ON" : "Voice alerts OFF"}</button><span class="attendance-note">${locationNote}</span></div>
     </section>
     <section class="panel"><div class="panel-heading"><div><h2>Recent attendance</h2><p>Your latest recorded workdays</p></div><button class="link-button" data-goto="attendance"><span>Full history</span>${icons.arrowRight}</button></div>${attendanceTable(state.attendance.slice(0, 6), state.profile)}</section>
@@ -2911,29 +2956,30 @@ function attendanceTable(records, employee = null) {
 function employeesPage() {
   if (!state.admin && !state.manager) return "";
   const active = directoryEmployees().filter((employee) => employee.active);
-  const unassignedActive = state.admin ? active.filter((emp) => !selectedShift(emp.shiftId)) : [];
-  const bulkAssignBar = unassignedActive.length && state.shifts.length
+  const shiftOptions = availableShiftOptions();
+  const unassignedActive = state.admin ? active.filter((emp) => emp.shiftId !== FACTORY_DEFAULT_SHIFT.id) : [];
+  const bulkAssignBar = unassignedActive.length
     ? `<section class="panel unassigned-shift-bar">
         <div>
-          <b>${unassignedActive.length} active employee(s) have no valid shift assigned</b>
+          <b>${unassignedActive.length} active employee(s) not yet synced to ${escapeHtml(getDefaultFactoryShift().name)}</b>
           <small>${unassignedActive.slice(0, 4).map((e) => escapeHtml(e.fullName)).join(", ")}${unassignedActive.length > 4 ? ` +${unassignedActive.length - 4} more` : ""}</small>
         </div>
         <form id="bulk-assign-shift-form" class="bulk-assign-form">
-          <select name="shiftId" class="select-control" required aria-label="Choose shift for unassigned employees">
-            ${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}
+          <select name="shiftId" class="select-control" required aria-label="Choose shift for employees">
+            ${shiftOptions.map((shift) => `<option value="${escapeHtml(shift.id)}" ${shift.id === FACTORY_DEFAULT_SHIFT.id ? "selected" : ""}>${escapeHtml(shift.name)}</option>`).join("")}
           </select>
-          <button type="submit" class="button primary small">Assign to all unassigned</button>
+          <button type="submit" class="button primary small">Sync all to 9 AM – 7 PM</button>
         </form>
       </section>`
     : "";
   return `${headerBlock(state.admin ? "PEOPLE DIRECTORY" : "DEPARTMENT TEAM", state.manager ? state.profile.department : "Employees", state.admin ? "Manage employee records, roles and emergency contact access." : "View active team members in your assigned department.", "")}
     ${bulkAssignBar}
-    <section class="panel directory-panel"><div class="directory-toolbar"><div class="search-field"><span class="search-ico" aria-hidden="true">${icons.search}</span><input id="employee-search" placeholder="Search name, ID, department…" aria-label="Search employees"></div><select id="employee-status" class="select-control" aria-label="Employee status"><option value="active">Active employees (${active.length})</option><option value="inactive">Inactive employees</option><option value="all">All employees</option></select><select id="employee-department" class="select-control" aria-label="Department"><option value="">All departments</option>${[...new Set(state.employees.map((item) => item.department).filter(Boolean))].sort().map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}</select><select id="employee-shift" class="select-control" aria-label="Shift"><option value="">All shifts</option>${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></div>
+    <section class="panel directory-panel"><div class="directory-toolbar"><div class="search-field"><span class="search-ico" aria-hidden="true">${icons.search}</span><input id="employee-search" placeholder="Search name, ID, department…" aria-label="Search employees"></div><select id="employee-status" class="select-control" aria-label="Employee status"><option value="active">Active employees (${active.length})</option><option value="inactive">Inactive employees</option><option value="all">All employees</option></select><select id="employee-department" class="select-control" aria-label="Department"><option value="">All departments</option>${[...new Set(state.employees.map((item) => item.department).filter(Boolean))].sort().map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}</select><select id="employee-shift" class="select-control" aria-label="Shift"><option value="">All shifts</option>${shiftOptions.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></div>
       <div id="employees-table">${employeeDirectory(directoryEmployees())}</div>
     </section>
     ${state.admin ? `<section class="panel"><div class="panel-heading"><div><h2>Emergency contacts</h2><p>Restricted to administrators; employees manage their own contact details.</p></div></div>${emergencyContactsTable()}</section>
     <dialog id="employee-dialog" class="modal"><form id="employee-form" class="modal-card"><div class="modal-heading"><div><div class="eyebrow">EMPLOYEE DETAILS</div><h2>Edit employee</h2></div><button type="button" class="modal-close" data-close aria-label="Close">${icons.close}</button></div><p class="modal-copy">Update employee details, department, assigned shift and manager role. Login email cannot be changed here.</p>
-      <div class="form-grid"><input type="hidden" name="uid"><label>Full name<input name="fullName" required maxlength="90"></label><label>Work email<input name="email" type="email" required readonly></label><label>Employee ID<input name="employeeId" required maxlength="30"></label><label>Department<input name="department" required maxlength="60"></label><label>Designation<input name="designation" required maxlength="60"></label><label>Role<select name="role"><option value="employee">Employee</option><option value="manager">Department manager</option></select></label><label>Default shift<select name="shiftId" required><option value="">Select a shift</option>${state.shifts.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></label><label>Joining date<input name="joiningDate" type="date" required></label></div>
+      <div class="form-grid"><input type="hidden" name="uid"><label>Full name<input name="fullName" required maxlength="90"></label><label>Work email<input name="email" type="email" required readonly></label><label>Employee ID<input name="employeeId" required maxlength="30"></label><label>Department<input name="department" required maxlength="60"></label><label>Designation<input name="designation" required maxlength="60"></label><label>Role<select name="role"><option value="employee">Employee</option><option value="manager">Department manager</option></select></label><label>Default shift<select name="shiftId" required>${shiftOptions.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></label><label>Joining date<input name="joiningDate" type="date" required></label></div>
       <div class="modal-actions"><button type="button" class="button outline" data-close>Cancel</button><button class="button primary" type="submit">Save changes</button></div></form></dialog>` : ""}`;
 }
 
@@ -2941,8 +2987,8 @@ function employeeDirectory(employees) {
   if (!employees.length) return emptyState("No employees found", "New employees can create an account from the sign-in page.", icons.people);
   return `<div class="table-wrap"><table class="employee-directory-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>DESIGNATION</th><th>ROLE</th><th>SHIFT</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead><tbody>${employees.map((employee) => {
     const remoteToday = state.admin && hasRemoteApprovalFor(employee.id, todayKey());
-    const empShift = selectedShift(employee.shiftId);
-    const shiftCell = empShift ? escapeHtml(empShift.name) : `<span class="badge late">No shift</span>`;
+    const empShift = getDefaultFactoryShift();
+    const shiftCell = escapeHtml(selectedShift(employee.shiftId)?.name || empShift.name);
     return `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${shiftCell}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}${remoteToday ? ` <span class="badge remote-approved">Remote OK</span>` : ""}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-grant-remote="${escapeHtml(employee.id)}">${remoteToday ? "Revoke Remote" : "Allow Remote"}</button> <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
@@ -3049,15 +3095,15 @@ function remoteApprovalsSection() {
 function requestsPage() {
   const corrections = state.corrections;
   const canSubmit = !state.admin;
-  return `${headerBlock(canReviewTeam() ? "TEAM INBOX" : "YOUR REQUESTS", "Requests", canReviewTeam() ? `Review requests for ${state.admin ? "the factory" : escapeHtml(state.profile.department)}.` : "Request time off, correct attendance, remote check-in or shift swap.")}
+  return `${headerBlock(canReviewTeam() ? "TEAM INBOX" : "YOUR REQUESTS", "Requests", canReviewTeam() ? `Review requests for ${state.admin ? "the factory" : escapeHtml(state.profile.department)}.` : "Request time off, correct attendance or remote check-in.")}
     ${canSubmit ? `<div class="request-create-grid"><section class="panel request-form-panel"><h2>Request leave</h2><p>Send a request to your department manager or administrator.</p><form id="leave-form" class="stack-form compact"><label>Leave type<select name="leaveType"><option>Annual leave</option><option>Sick leave</option><option>Personal leave</option><option>Unpaid leave</option></select></label><div class="inline-fields"><label>From<input name="startDate" type="date" required min="${todayKey()}"></label><label>To<input name="endDate" type="date" required min="${todayKey()}"></label></div><label>Reason<textarea name="reason" required maxlength="500" rows="3"></textarea></label><button class="button primary" type="submit">Submit leave request</button></form></section>
     <section class="panel request-form-panel"><h2>Correct attendance</h2><p>Approved corrections appear in reports with an audit trail; the original check-in record is preserved.</p><form id="correction-form" class="stack-form compact"><label>Attendance date<input name="date" type="date" required max="${todayKey()}"></label><div class="inline-fields"><label>Requested check-in<input name="requestedCheckIn" type="time"></label><label>Requested check-out<input name="requestedCheckOut" type="time"></label></div><label>Reason<textarea name="reason" required maxlength="500" rows="3"></textarea></label><button class="button outline" type="submit">Submit correction</button></form></section>
-    <section class="panel request-form-panel"><h2>Request a shift swap</h2><p>Choose a teammate in your department. They must accept before a manager reviews it.</p><form id="shift-swap-form" class="stack-form compact"><label>Teammate<select name="toUid" required><option value="">Choose a teammate</option>${state.employees.filter((person) => person.id !== state.user.uid && person.active).map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.fullName)} · ${escapeHtml(selectedShift(person.shiftId)?.name || "No shift")}</option>`).join("")}</select></label><label>Swap date<input name="date" type="date" required min="${todayKey()}"></label><button class="button outline" type="submit">Request shift swap</button></form></section>
+    ${state.shifts.length > 1 ? `<section class="panel request-form-panel"><h2>Request a shift swap</h2><p>Choose a teammate in your department. They must accept before a manager reviews it.</p><form id="shift-swap-form" class="stack-form compact"><label>Teammate<select name="toUid" required><option value="">Choose a teammate</option>${state.employees.filter((person) => person.id !== state.user.uid && person.active).map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.fullName)} · ${escapeHtml(selectedShift(person.shiftId)?.name || getDefaultFactoryShift().name)}</option>`).join("")}</select></label><label>Swap date<input name="date" type="date" required min="${todayKey()}"></label><button class="button outline" type="submit">Request shift swap</button></form></section>` : ""}
     <section class="panel request-form-panel"><h2>Request remote check-in</h2><p>For home visits, modular kitchen fittings or work away from the 300m factory boundary.</p><form id="remote-request-form" class="stack-form compact"><label>Date<input name="date" type="date" required min="${todayKey()}" value="${todayKey()}"></label><label>Reason / Site location<textarea name="reason" required maxlength="300" rows="3" placeholder="e.g. Modular kitchen fitting at customer home"></textarea></label><button class="button outline" type="submit">Request Remote Approval</button></form></section></div>` : ""}
     ${remoteApprovalsSection()}
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Leave requests</h2><p>${canReviewTeam() ? "Requests from your department" : "Your submitted leave requests"}</p></div></div>${state.leaves.length ? state.leaves.map((item) => requestCard(item, "leave")).join("") : emptyState("No leave requests", "Requests will appear here.", icons.calendar)}</section>
     <section class="panel requests-list"><div class="panel-heading"><div><h2>Attendance corrections</h2><p>${canReviewTeam() ? "Review requests from your department" : "Your submitted correction requests"}</p></div></div>${corrections.length ? corrections.map((item) => requestCard(item, "correction")).join("") : emptyState("No correction requests", "Correction requests will appear here.", icons.clock)}</section>
-    <section class="panel requests-list"><div class="panel-heading"><div><h2>Shift swaps</h2><p>One-day shift exchanges require both employees and a manager's approval.</p></div></div>${state.shiftSwaps.length ? state.shiftSwaps.map(shiftSwapCard).join("") : emptyState("No shift swap requests", "Submitted shift swaps will appear here.", icons.clock)}</section>`;
+    ${state.shiftSwaps.length || state.shifts.length > 1 ? `<section class="panel requests-list"><div class="panel-heading"><div><h2>Shift swaps</h2><p>One-day shift exchanges require both employees and a manager's approval.</p></div></div>${state.shiftSwaps.length ? state.shiftSwaps.map(shiftSwapCard).join("") : emptyState("No shift swap requests", "Submitted shift swaps will appear here.", icons.clock)}</section>` : ""}`;
 }
 
 function supportPage() {
@@ -3349,8 +3395,12 @@ function settingsPage() {
         <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 300)}"></label>
         <div class="field-full modal-actions"><button type="button" class="button primary" id="capture-save-geofence">Capture &amp; Save Current Location (300m)</button><button type="button" class="button outline" id="use-current-geofence">Fill location only</button><button class="button outline" type="submit">Save geofence</button></div>
       </form><p id="geofence-capture-status" class="form-help" aria-live="polite">${geofence.latitude != null && geofence.longitude != null ? `Saved pin: ${Number(geofence.latitude).toFixed(5)}, ${Number(geofence.longitude).toFixed(5)} · Radius: ${Number(geofence.radiusMeters || 300)}m · Mode: ${geofence.enforceStrict ? "Strict (block outside)" : "Informational only"}` : "No factory coordinates saved yet. Employees are not blocked until you save a location."}</p></section>
-    <section class="panel settings-section"><div class="panel-heading"><div><h2>Shift schedule</h2><p>Grace periods and absence deadlines determine the daily status summary.</p></div><button class="button outline" id="add-shift">${icons.plus} Add shift</button></div><div class="notice info">Overtime is calculated automatically for minutes after the assigned shift's scheduled end.</div>
-      ${state.shifts.length ? `<div class="shift-list">${state.shifts.map((shift) => `<div class="shift-row"><span class="shift-symbol">${icons.clock}</span><div><b>${escapeHtml(shift.name)}</b><small>${escapeHtml(shiftTimeLabel(shift.startTime))} – ${escapeHtml(shiftTimeLabel(shift.endTime))} · ${Number(shift.graceMinutes)} min grace</small></div><span class="deadline-label">Absence after ${Number(shift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(shift.id)}">Edit</button></div>`).join("")}</div>` : emptyState("No shifts configured", "Add the factory's first shift to get started.", icons.clock)}
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Permanent Factory Shift</h2><p>One permanent shift for every employee — 9:00 AM to 7:00 PM (10 hours).</p></div><button class="button outline" data-edit-shift="${escapeHtml(getDefaultFactoryShift().id)}">Edit shift rules</button></div><div class="notice info">Overtime starts automatically after ${escapeHtml(shiftTimeLabel(getDefaultFactoryShift().endTime))} and once the full scheduled shift duration is worked (late arrival time is made up first).</div>
+      ${(() => {
+        const primaryShift = getDefaultFactoryShift();
+        const legacyShifts = state.shifts.filter((shift) => shift.id !== FACTORY_DEFAULT_SHIFT.id);
+        return `<div class="shift-list"><div class="shift-row"><span class="shift-symbol">${icons.clock}</span><div><b>${escapeHtml(primaryShift.name)}</b><small>${escapeHtml(shiftTimeLabel(primaryShift.startTime))} – ${escapeHtml(shiftTimeLabel(primaryShift.endTime))} · ${Number(primaryShift.graceMinutes)} min grace · Half-day &lt; ${Number(primaryShift.halfDayHours)} hr</small></div><span class="badge present">ACTIVE FOR ALL STAFF</span><span class="deadline-label">Absence after ${Number(primaryShift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(primaryShift.id)}">Edit</button></div></div>${legacyShifts.length ? `<p class="form-help">Legacy shift records kept for past attendance history only: ${legacyShifts.map((s) => escapeHtml(s.name)).join(", ")}.</p>` : ""}`;
+      })()}
       <div id="shift-dialog-root"></div></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Administrative audit log</h2><p>Recent configuration and employee-management actions.</p></div></div>${state.auditLogs.length ? `<div class="table-wrap"><table><thead><tr><th>TIME</th><th>ADMINISTRATOR UID</th><th>ACTION</th><th>RECORD</th></tr></thead><tbody>${state.auditLogs.map((entry) => `<tr><td>${entry.createdAt?.toDate ? entry.createdAt.toDate().toLocaleString() : "Just now"}</td><td>${escapeHtml(entry.actorUid)}</td><td>${escapeHtml(entry.action)}</td><td>${escapeHtml(entry.targetType)} · ${escapeHtml(entry.targetId)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("No administrative activity", "Important actions will be recorded here.", icons.clock)}</section>`;
 }
@@ -3696,7 +3746,7 @@ function profilePage() {
   const contact = state.emergencyContacts.find((item) => item.id === state.user.uid) || {};
   return `${headerBlock("YOUR DETAILS", "My profile", "Your employee information is managed by your factory administrator.", `<button type="button" class="button outline" id="print-my-id-card">${icons.download} Print ID Card</button>`)}
     <section class="panel profile-card"><div class="profile-hero">${avatarMarkup(profile.fullName, profile.photoURL || state.user?.photoURL || "", "profile-avatar")}<div><h2>${escapeHtml(profile.fullName)}</h2><p>${escapeHtml(profile.designation)} · ${escapeHtml(profile.department)}</p></div>${badge(profile.active ? "Active" : "Inactive")}</div>
-    <div class="profile-details"><div><small>EMPLOYEE ID</small><b>${escapeHtml(profile.employeeId)}</b></div><div><small>WORK EMAIL</small><b>${escapeHtml(profile.email)}</b></div><div><small>DEPARTMENT</small><b>${escapeHtml(profile.department)}</b></div><div><small>SHIFT TODAY</small><b>${escapeHtml(employeeShift(profile)?.name || "Not assigned")}</b></div><div><small>JOINING DATE</small><b>${dateLabel(profile.joiningDate)}</b></div></div></section>
+    <div class="profile-details"><div><small>EMPLOYEE ID</small><b>${escapeHtml(profile.employeeId)}</b></div><div><small>WORK EMAIL</small><b>${escapeHtml(profile.email)}</b></div><div><small>DEPARTMENT</small><b>${escapeHtml(profile.department)}</b></div><div><small>SHIFT TODAY</small><b>${escapeHtml(employeeShift(profile)?.name || FACTORY_DEFAULT_SHIFT.name)}</b></div><div><small>JOINING DATE</small><b>${dateLabel(profile.joiningDate)}</b></div></div></section>
     <section class="panel request-form-panel"><h2>Emergency contact</h2><p>This information is private to you and factory administrators.</p><form id="emergency-contact-form" class="form-grid"><label>Contact name<input name="name" required maxlength="90" value="${escapeHtml(contact.name || "")}"></label><label>Relationship<input name="relationship" required maxlength="40" value="${escapeHtml(contact.relationship || "")}"></label><label>Phone number<input name="phone" type="tel" required maxlength="25" pattern="[+0-9() .-]{7,25}" value="${escapeHtml(contact.phone || "")}"></label><div class="field-full"><button class="button primary" type="submit">Save emergency contact</button></div></form></section>`;
 }
 
@@ -3726,7 +3776,6 @@ function bindPageActions() {
   document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
   document.querySelector("#employee-form")?.addEventListener("submit", saveEmployee);
   document.querySelector("#bulk-assign-shift-form")?.addEventListener("submit", bulkAssignShiftToUnassigned);
-  document.querySelector("#refresh-shift-status")?.addEventListener("click", refreshEmployeeShiftLive);
   document.querySelector("#employee-search")?.addEventListener("input", filterEmployees);
   document.querySelector("#employee-status")?.addEventListener("change", filterEmployees);
   document.querySelector("#employee-department")?.addEventListener("change", filterEmployees);
@@ -3781,7 +3830,6 @@ function bindPageActions() {
   document.querySelectorAll("[data-incident-review]").forEach((button) => button.addEventListener("click", () => reviewIncident(button.dataset.incidentReview)));
   document.querySelectorAll("[data-overtime-review]").forEach((button) => button.addEventListener("click", () => reviewOvertime(button)));
   document.querySelector("#working-days-form")?.addEventListener("submit", saveWorkingDays);
-  document.querySelector("#add-shift")?.addEventListener("click", () => showShiftDialog());
   document.querySelectorAll("[data-edit-shift]").forEach((button) => button.addEventListener("click", () => showShiftDialog(button.dataset.editShift)));
   document.querySelector("#checkin")?.addEventListener("click", checkIn);
   document.querySelector("#checkout")?.addEventListener("click", checkOut);
@@ -3877,16 +3925,14 @@ async function refreshEmployeeShiftLive({ silent = false } = {}) {
       state.profile = { id: freshProfileSnap.id, ...freshProfileSnap.data() };
       state.manager = state.profile.role === "manager";
     }
-    state.effectiveShiftId = freshAssignSnap.exists()
-      ? freshAssignSnap.data().shiftId
-      : (state.profile?.shiftId || "");
+    state.effectiveShiftId = FACTORY_DEFAULT_SHIFT.id;
     const nextShiftsSig = state.shifts.map((s) => `${s.id}:${s.name}`).join("|");
     const changed = prevShiftId !== (state.profile?.shiftId || "")
       || prevEff !== state.effectiveShiftId
       || prevShiftsSig !== nextShiftsSig;
     const shift = employeeShift(state.profile);
     if (!silent) {
-      showToast(shift ? `Shift synced: ${shift.name}` : `No matching shift found (stored shiftId: "${state.profile?.shiftId || ""}", shifts loaded: ${state.shifts.length}).`, shift ? "success" : "error");
+      showToast(`Shift synced: ${shift.name}`);
     }
     if (!silent || changed) renderWorkspace();
   } catch (error) {
@@ -3899,18 +3945,18 @@ async function refreshEmployeeShiftLive({ silent = false } = {}) {
 async function bulkAssignShiftToUnassigned(event) {
   event.preventDefault();
   if (!state.admin) return;
-  const shiftId = new FormData(event.currentTarget).get("shiftId");
-  const shift = selectedShift(shiftId);
+  const shiftId = new FormData(event.currentTarget).get("shiftId") || FACTORY_DEFAULT_SHIFT.id;
+  const shift = shiftId === FACTORY_DEFAULT_SHIFT.id ? getDefaultFactoryShift() : selectedShift(shiftId);
   if (!shift) {
     showToast("Select a valid shift first.", "error");
     return;
   }
-  const targets = state.employees.filter((emp) => emp.active && !selectedShift(emp.shiftId));
+  const targets = state.employees.filter((emp) => emp.active && emp.shiftId !== shiftId);
   if (!targets.length) {
-    showToast("All active employees already have a valid shift assigned.");
+    showToast(`All active employees are already on ${shift.name}.`);
     return;
   }
-  if (!window.confirm(`Assign "${shift.name}" to ${targets.length} unassigned employee(s)?`)) return;
+  if (!window.confirm(`Assign "${shift.name}" to ${targets.length} employee(s)?`)) return;
   setBusy(true);
   try {
     for (const chunk of chunks(targets, 150)) {
@@ -3947,7 +3993,7 @@ async function saveEmployee(event) {
   updates.employeeId = updates.employeeId.trim();
   updates.department = updates.department.trim();
   updates.designation = updates.designation.trim();
-  if (!updates.shiftId || !selectedShift(updates.shiftId)) {
+  if (!updates.shiftId || (updates.shiftId !== FACTORY_DEFAULT_SHIFT.id && !selectedShift(updates.shiftId))) {
     showToast("Please select a valid shift for this employee.", "error");
     return;
   }
@@ -3956,7 +4002,7 @@ async function saveEmployee(event) {
     await updateDoc(doc(db, "users", uid), { ...updates, updatedAt: serverTimestamp() });
     await audit("employee.updated", "user", uid, { employeeId: updates.employeeId, shiftId: updates.shiftId });
     document.querySelector("#employee-dialog").close();
-    const assignedShift = selectedShift(updates.shiftId);
+    const assignedShift = selectedShift(updates.shiftId) || getDefaultFactoryShift();
     showToast(`Employee updated — Shift: ${assignedShift?.name || updates.shiftId}.`);
     await loadWorkspace();
     state.page = "employees";
@@ -3975,8 +4021,9 @@ function editEmployee(uid) {
   const form = document.querySelector("#employee-form");
   form.elements.uid.value = uid;
   for (const key of ["fullName", "email", "employeeId", "department", "designation", "role", "shiftId", "joiningDate"]) {
-    form.elements[key].value = employee[key] || "";
+    form.elements[key].value = employee[key] || (key === "shiftId" ? FACTORY_DEFAULT_SHIFT.id : "");
   }
+  if (!form.elements.shiftId.value) form.elements.shiftId.value = FACTORY_DEFAULT_SHIFT.id;
   form.elements.email.readOnly = true;
   dialog.querySelector(".eyebrow").textContent = "EMPLOYEE DETAILS";
   dialog.querySelector("h2").textContent = "Edit employee";
@@ -4066,10 +4113,9 @@ function reportAbsences(from, to, employees, records, assignments, shiftFilter) 
         if (!employee.active || employee.joiningDate > date) continue;
         const key = `${employee.id}|${date}`;
         if (presentKeys.has(key) || approvedLeave.has(key)) continue;
-        const shiftId = assignmentByDay.get(key) || employee.shiftId;
+        const shiftId = assignmentByDay.get(key) || employee.shiftId || FACTORY_DEFAULT_SHIFT.id;
         if (shiftFilter && shiftId !== shiftFilter) continue;
-        const shift = selectedShift(shiftId);
-        if (!shift) continue;
+        const shift = selectedShift(shiftId) || getDefaultFactoryShift();
         const deadline = factoryTimestamp(date, shift.startTime).toDate();
         deadline.setMinutes(deadline.getMinutes() + Number(shift.absentAfterMinutes || 120));
         if (deadline > now) continue;
@@ -4250,8 +4296,9 @@ async function submitCorrection(event) {
     if (!existingRecord && !values.requestedCheckIn) {
       throw new Error("A requested check-in time is required when no attendance record exists for that day.");
     }
-    const shiftId = existingRecord?.shiftId || (assignmentSnapshot.exists() ? assignmentSnapshot.data().shiftId : state.profile.shiftId);
-    const shift = selectedShift(shiftId);
+    const rawShiftId = existingRecord?.shiftId || (assignmentSnapshot.exists() ? assignmentSnapshot.data().shiftId : state.profile.shiftId);
+    const shiftId = FACTORY_DEFAULT_SHIFT.id;
+    const shift = selectedShift(rawShiftId) || getDefaultFactoryShift();
     const currentCheckIn = values.requestedCheckIn || (existingRecord?.checkIn?.toDate
       ? factoryLocalTime(existingRecord.checkIn.toDate()).minute
       : null);
@@ -4705,7 +4752,7 @@ function printEmployeeIdCard(uid) {
   const contact = state.emergencyContacts.find((item) => item.id === uid) || employee.emergencyContact || null;
   const opened = openPrintableIdCard({
     employee,
-    shiftName: selectedShift(employee.shiftId)?.name || "Not assigned",
+    shiftName: employeeShift(employee)?.name || FACTORY_DEFAULT_SHIFT.name,
     company: state.settings?.company || {},
     emergencyContact: contact
   });
@@ -5218,10 +5265,10 @@ function startLiveShiftTimer() {
   shiftTimerInterval = window.setInterval(tick, 1000);
 }
 
-function showShiftDialog(id = "") {
-  const shift = selectedShift(id);
+function showShiftDialog(id = FACTORY_DEFAULT_SHIFT.id) {
+  const shift = id === FACTORY_DEFAULT_SHIFT.id ? getDefaultFactoryShift() : selectedShift(id);
   const host = document.querySelector("#shift-dialog-root");
-  host.innerHTML = `<dialog id="shift-dialog" class="modal"><form id="shift-form" class="modal-card"><div class="modal-heading"><div><div class="eyebrow">SHIFT CONFIGURATION</div><h2>${shift ? "Edit shift" : "Add a shift"}</h2></div><button type="button" class="modal-close" data-close aria-label="Close">${icons.close}</button></div><input type="hidden" name="id" value="${escapeHtml(id)}"><div class="form-grid"><label>Shift name<input name="name" required maxlength="50" value="${escapeHtml(shift?.name || "")}"></label><label>Start time<input name="startTime" type="time" required value="${escapeHtml(shift?.startTime || "08:00")}"></label><label>End time<input name="endTime" type="time" required value="${escapeHtml(shift?.endTime || "16:00")}"></label><label>Grace period (minutes)<input name="graceMinutes" type="number" min="0" max="180" value="${Number(shift?.graceMinutes ?? 10)}" required></label><label>Half-day hours<input name="halfDayHours" type="number" min="1" max="12" value="${Number(shift?.halfDayHours ?? 4)}" required></label><label class="field-full">Absence deadline after shift starts (minutes)<input name="absentAfterMinutes" type="number" min="1" max="720" value="${Number(shift?.absentAfterMinutes ?? 120)}" required><small>Employees are not counted absent until this many minutes after the shift starts.</small></label></div><div class="modal-actions"><button type="button" class="button outline" data-close>Cancel</button><button class="button primary" type="submit">Save shift</button></div></form></dialog>`;
+  host.innerHTML = `<dialog id="shift-dialog" class="modal"><form id="shift-form" class="modal-card"><div class="modal-heading"><div><div class="eyebrow">PERMANENT SHIFT RULES</div><h2>${shift ? "Edit shift rules" : "Configure shift"}</h2></div><button type="button" class="modal-close" data-close aria-label="Close">${icons.close}</button></div><input type="hidden" name="id" value="${escapeHtml(id || FACTORY_DEFAULT_SHIFT.id)}"><div class="form-grid"><label>Shift name<input name="name" required maxlength="50" value="${escapeHtml(shift?.name || FACTORY_DEFAULT_SHIFT.name)}"></label><label>Start time<input name="startTime" type="time" required value="${escapeHtml(shift?.startTime || FACTORY_DEFAULT_SHIFT.startTime)}"></label><label>End time<input name="endTime" type="time" required value="${escapeHtml(shift?.endTime || FACTORY_DEFAULT_SHIFT.endTime)}"></label><label>Grace period (minutes)<input name="graceMinutes" type="number" min="0" max="180" value="${Number(shift?.graceMinutes ?? FACTORY_DEFAULT_SHIFT.graceMinutes)}" required></label><label>Half-day hours<input name="halfDayHours" type="number" min="1" max="12" value="${Number(shift?.halfDayHours ?? FACTORY_DEFAULT_SHIFT.halfDayHours)}" required></label><label class="field-full">Absence deadline after shift starts (minutes)<input name="absentAfterMinutes" type="number" min="1" max="720" value="${Number(shift?.absentAfterMinutes ?? FACTORY_DEFAULT_SHIFT.absentAfterMinutes)}" required><small>Employees are not counted absent until this many minutes after the shift starts.</small></label></div><div class="modal-actions"><button type="button" class="button outline" data-close>Cancel</button><button class="button primary" type="submit">Save shift</button></div></form></dialog>`;
   host.querySelector("#shift-dialog").showModal();
   host.querySelector("[data-close]").addEventListener("click", () => host.querySelector("#shift-dialog").close());
   host.querySelector("#shift-form").addEventListener("submit", saveShift);
@@ -5230,7 +5277,7 @@ function showShiftDialog(id = "") {
 async function saveShift(event) {
   event.preventDefault();
   const values = Object.fromEntries(new FormData(event.currentTarget));
-  const id = values.id || `shift-${crypto.randomUUID()}`;
+  const id = values.id || FACTORY_DEFAULT_SHIFT.id;
   delete values.id;
   values.graceMinutes = Number(values.graceMinutes);
   values.absentAfterMinutes = Number(values.absentAfterMinutes);
@@ -5239,10 +5286,7 @@ async function saveShift(event) {
   try {
     await setDoc(doc(db, "shifts", id), { ...values, updatedAt: serverTimestamp() }, { merge: true });
     await audit("shift.saved", "shift", id);
-    const unassignedCount = state.employees.filter((emp) => emp.active && !emp.shiftId).length;
-    showToast(unassignedCount > 0
-      ? `Shift saved. Assign it to ${unassignedCount} employee(s) with no shift in Employees → Edit.`
-      : "Shift saved.");
+    showToast("Permanent shift rules saved.");
     await loadWorkspace();
     state.page = "settings";
     renderWorkspace();
@@ -5277,12 +5321,10 @@ async function checkIn() {
   let lastGeoCtx = null;
   let lastLoc = null;
   try {
-    // Always fetch fresh profile, shifts, assignment, geofence & remote approval live before check-in!
-    const readErrors = [];
-    const [freshProfileSnap, freshShiftsSnap, freshAssignSnap, geoCtx] = await Promise.all([
-      getDoc(doc(db, "users", state.user.uid)).catch((err) => { readErrors.push(`profile: ${err.code || err.message}`); return null; }),
-      getDocs(collection(db, "shifts")).catch((err) => { readErrors.push(`shifts: ${err.code || err.message}`); return null; }),
-      getDoc(doc(db, "shiftAssignments", `${state.user.uid}_${workDate}`)).catch((err) => { readErrors.push(`assignment: ${err.code || err.message}`); return null; }),
+    // Always fetch fresh profile, shifts, geofence & remote approval live before check-in!
+    const [freshProfileSnap, freshShiftsSnap, geoCtx] = await Promise.all([
+      getDoc(doc(db, "users", state.user.uid)).catch(() => null),
+      getDocs(collection(db, "shifts")).catch(() => null),
       liveCheckGeofenceContext(state.user.uid, workDate)
     ]);
     if (freshShiftsSnap?.docs) {
@@ -5292,20 +5334,10 @@ async function checkIn() {
       state.profile = { id: freshProfileSnap.id, ...freshProfileSnap.data() };
       state.manager = state.profile.role === "manager";
     }
-    const effectiveShiftId = freshAssignSnap?.exists?.()
-      ? freshAssignSnap.data().shiftId
-      : (state.profile?.shiftId || "");
-    state.effectiveShiftId = effectiveShiftId;
-    shift = selectedShift(effectiveShiftId) || selectedShift(state.profile?.shiftId);
-    const activeShiftId = selectedShift(effectiveShiftId) ? effectiveShiftId : (state.profile?.shiftId || "");
-    if (!activeShiftId) {
-      const readHint = readErrors.length ? ` (Read errors: ${readErrors.join(", ")})` : "";
-      throw new Error(`Your database profile (${state.user?.email || state.user?.uid}) has no shift assigned (shiftId is empty). Ask Admin to open Employees → Edit, pick your shift, and tap Save changes.${readHint}`);
-    }
-    if (!shift) {
-      const readHint = readErrors.length ? ` (Read errors: ${readErrors.join(", ")})` : "";
-      throw new Error(`Assigned shiftId "${activeShiftId}" was not found in Shifts (${state.shifts.length} loaded). Ask Admin to open Employees → Edit, select a valid shift, and tap Save changes.${readHint}`);
-    }
+    // Every employee uses the single permanent Factory Shift (9:00 AM – 7:00 PM).
+    const activeShiftId = FACTORY_DEFAULT_SHIFT.id;
+    state.effectiveShiftId = activeShiftId;
+    shift = getDefaultFactoryShift();
     lastGeoCtx = geoCtx;
     const { geofence, remoteApproved, strict } = geoCtx;
     const locationResult = await getOptionalCheckinLocation();

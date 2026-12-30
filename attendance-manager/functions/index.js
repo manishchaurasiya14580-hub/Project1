@@ -310,9 +310,12 @@ exports.sendShiftReminders = onSchedule({
 
   for (const employeeDoc of employees.docs) {
     const employee = employeeDoc.data();
-    const effectiveShiftId = assignmentByKey.get(`${employeeDoc.id}_${clock.date}`) || employee.shiftId;
-    const shift = shiftById.get(effectiveShiftId);
-    if (!shift) continue;
+    const effectiveShiftId = assignmentByKey.get(`${employeeDoc.id}_${clock.date}`) || employee.shiftId || "factory-main-shift";
+    const shift = shiftById.get(effectiveShiftId) || shiftById.get("factory-main-shift") || {
+      name: "Factory Shift (9 AM – 7 PM)",
+      startTime: "09:00",
+      endTime: "19:00"
+    };
     const [startHour, startMinute] = String(shift.startTime || "").split(":").map(Number);
     const [endHour, endMinute] = String(shift.endTime || "").split(":").map(Number);
     const overnight = Number.isFinite(startHour) && Number.isFinite(endHour)

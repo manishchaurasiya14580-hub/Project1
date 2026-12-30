@@ -56,6 +56,14 @@ service cloud.firestore {
         : employeeProfile(uid).shiftId;
     }
 
+    function validAttendanceShift(uid, date, shiftId) {
+      let assigned = effectiveShift(uid, date);
+      return shiftId == 'factory-main-shift'
+        || (assigned != ''
+          && exists(/databases/$(database)/documents/shifts/$(assigned))
+          && shiftId == assigned);
+    }
+
     function factoryGeofence() {
       let path = /databases/$(database)/documents/settings/factory;
       return exists(path) && 'geofence' in get(path).data && get(path).data.geofence is map
@@ -160,6 +168,7 @@ service cloud.firestore {
         && request.resource.data.designation == 'Employee'
         && request.resource.data.shiftId is string
         && (request.resource.data.shiftId == ''
+          || request.resource.data.shiftId == 'factory-main-shift'
           || exists(/databases/$(database)/documents/shifts/$(request.resource.data.shiftId)))
         && request.resource.data.joiningDate is string
         && request.resource.data.active == true
@@ -283,8 +292,7 @@ service cloud.firestore {
         && employeeProfile(request.auth.uid).active == true
         && employeeProfile(request.auth.uid).department == request.resource.data.department
         && factoryDate(request.time) == request.resource.data.workDate
-        && effectiveShift(request.auth.uid, request.resource.data.workDate) == request.resource.data.shiftId
-        && exists(/databases/$(database)/documents/shifts/$(request.resource.data.shiftId))
+        && validAttendanceShift(request.auth.uid, request.resource.data.workDate, request.resource.data.shiftId)
         && request.resource.data.dayYear == (request.time + duration.value(330, 'm')).year()
         && request.resource.data.dayMonth == (request.time + duration.value(330, 'm')).month()
         && request.resource.data.dayOfMonth == (request.time + duration.value(330, 'm')).day()
@@ -438,7 +446,7 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.employeeName == employeeProfile(request.auth.uid).fullName
         && request.resource.data.department == employeeProfile(request.auth.uid).department
-        && request.resource.data.shiftId == effectiveShift(request.auth.uid, request.resource.data.date)
+        && validAttendanceShift(request.auth.uid, request.resource.data.date, request.resource.data.shiftId)
         && request.resource.data.status == 'pending'
         && request.resource.data.date is string
         && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
