@@ -1,1 +1,14 @@
 functions/**
+scripts/**
+firestore.rules
+firestore.indexes.json
+firebase.json
+sample-data.json
+package.json
+package-lock.json
+README.md
+.firebaserc
+*.log
+*.env*
+*service-account*
+*adminsdk*

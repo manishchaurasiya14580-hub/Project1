@@ -2972,8 +2972,8 @@ function employeeOverview() {
         <b>${escapeHtml(state.lastCheckError.title || "Could not record attendance")}</b>
         <p>${escapeHtml(state.lastCheckError.message)}</p>
         <div class="checkin-error-links">
-          ${state.lastCheckError.myLocation ? `<a href="https://maps.google.com/?q=${state.lastCheckError.myLocation.latitude},${state.lastCheckError.myLocation.longitude}" target="_blank" rel="noopener noreferrer">My pin (${state.lastCheckError.myLocation.latitude}, ${state.lastCheckError.myLocation.longitude} · ±${Math.round(state.lastCheckError.myLocation.accuracyMeters || 0)}m)</a>` : ""}
-          ${state.lastCheckError.factoryLocation ? `<a href="https://maps.google.com/?q=${state.lastCheckError.factoryLocation.latitude},${state.lastCheckError.factoryLocation.longitude}" target="_blank" rel="noopener noreferrer">Factory pin (${state.lastCheckError.factoryLocation.latitude}, ${state.lastCheckError.factoryLocation.longitude})</a>` : ""}
+          ${state.lastCheckError.myLocation ? `<a href="https://maps.google.com/?q=${Number(state.lastCheckError.myLocation.latitude)},${Number(state.lastCheckError.myLocation.longitude)}" target="_blank" rel="noopener noreferrer">My pin (${Number(state.lastCheckError.myLocation.latitude)}, ${Number(state.lastCheckError.myLocation.longitude)} · ±${Math.round(Number(state.lastCheckError.myLocation.accuracyMeters || 0))}m)</a>` : ""}
+          ${state.lastCheckError.factoryLocation ? `<a href="https://maps.google.com/?q=${Number(state.lastCheckError.factoryLocation.latitude)},${Number(state.lastCheckError.factoryLocation.longitude)}" target="_blank" rel="noopener noreferrer">Factory pin (${Number(state.lastCheckError.factoryLocation.latitude)}, ${Number(state.lastCheckError.factoryLocation.longitude)})</a>` : ""}
         </div>
         ${todayRemote?.status !== "approved" && todayRemote?.status !== "pending" ? `<button type="button" class="button small outline" id="error-request-remote">Request Remote Approval</button>` : ""}
       </div>` : ""}
@@ -2993,7 +2993,7 @@ function formatLocationChip(loc, isRemote, prefix = "") {
   const geo = evaluateGeofence(loc, state.settings?.geofence);
   const tag = prefix ? `${prefix}: ` : "";
   if (loc && Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude)) {
-    const mapLink = `<a href="https://maps.google.com/?q=${loc.latitude},${loc.longitude}" target="_blank" rel="noopener noreferrer">${tag}Map</a>`;
+    const mapLink = `<a href="https://maps.google.com/?q=${Number(loc.latitude)},${Number(loc.longitude)}" target="_blank" rel="noopener noreferrer">${tag}Map</a>`;
     if (isRemote) return `${mapLink} <span class="badge remote-approved">${tag}Remote Approved</span>`;
     return `${mapLink}${geo ? ` <span class="badge ${geo.inside ? "present" : "late"}">${escapeHtml(tag + geo.label)}</span>` : ""}`;
   }
@@ -4879,6 +4879,11 @@ async function uploadAdminPhoto(event) {
   if (!file.type.startsWith("image/")) {
     input.value = "";
     showToast("Choose a valid image file (JPG, PNG, or WebP).", "error");
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    input.value = "";
+    showToast("Photo must be 5 MB or smaller.", "error");
     return;
   }
   setBusy(true);
