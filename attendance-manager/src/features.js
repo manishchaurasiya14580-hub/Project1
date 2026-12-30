@@ -42,6 +42,7 @@ export function evaluateGeofence(location, geofence) {
 }
 
 // 2. Free WhatsApp Deep-Link Generator (wa.me — zero API cost)
+const DEFAULT_DISPLAY_PHONE = "+91 85272 60291";
 export function cleanPhoneDigits(value = "") {
   return String(value).replace(/[^\d]/g, "");
 }
@@ -208,7 +209,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
     .slice(0, 2)
     .join("")
     .toUpperCase();
-  const phoneDisplay = company.phone || "+91 70500 07624";
+  const phoneDisplay = company.phone || DEFAULT_DISPLAY_PHONE;
   const companyLine = [company.address, phoneDisplay].filter(Boolean).join(" · ");
 
   // Helper to paint card shell with shadow
@@ -392,7 +393,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
     ctx.stroke();
     ctx.fillStyle = "#698084";
     ctx.font = "bold 16px Arial, sans-serif";
-    ctx.fillText(hi ? "फ़ैक्टरी और व्हाट्सऐप" : "FACTORY & WHATSAPP", backX + 76, topY + 754);
+    ctx.fillText(hi ? "फ़ैक्टरी संपर्क" : "FACTORY CONTACT", backX + 76, topY + 754);
     ctx.fillStyle = "#365055";
     ctx.font = "19px Arial, sans-serif";
     ctx.fillText(companyLine.slice(0, 44), backX + 76, topY + 790);
@@ -461,7 +462,7 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
     .slice(0, 2)
     .join("")
     .toUpperCase();
-  const phoneDisplay = company.phone || "+91 70500 07624";
+  const phoneDisplay = company.phone || DEFAULT_DISPLAY_PHONE;
   const companyLine = [company.address, phoneDisplay].filter(Boolean).join(" · ");
 
   const validPhoto = /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(employee.photoURL || "")
@@ -514,7 +515,7 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
               <b>${safeEscape(emergencyContact?.name || "Aone Sharma Furniture Support")}</b>
               <span>${safeEscape(emergencyContact?.phone || phoneDisplay)}${emergencyContact?.relationship ? ` (${safeEscape(emergencyContact.relationship)})` : ""}</span>
             </div>
-            ${companyLine ? `<div class="id-back-meta"><small>Factory &amp; WhatsApp</small><span>${safeEscape(companyLine)}</span></div>` : ""}
+            ${companyLine ? `<div class="id-back-meta"><small>Factory Contact</small><span>${safeEscape(companyLine)}</span></div>` : ""}
             <div class="id-sign">Authorized Signatory · ${safeEscape(company.signatory || "Aone Sharma Furniture")}</div>
           </div>
         </section>

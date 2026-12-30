@@ -89,6 +89,8 @@ const state = {
   emailAddress: "", employeeProfileName: ""
 };
 document.documentElement.classList.toggle("theme-dark", state.theme === "dark");
+const DEFAULT_DISPLAY_PHONE = "+91 85272 60291";
+const activeDisplayPhone = () => state.settings?.company?.phone || DEFAULT_DISPLAY_PHONE;
 const DEFAULT_WHATSAPP_NUMBER = "917050007624";
 const activeWhatsAppNumber = () => state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || DEFAULT_WHATSAPP_NUMBER;
 
@@ -823,6 +825,7 @@ const hindiTranslations = {
   "Scan this QR code to open the Aone Sharma Furniture Attendance Portal and sign in securely.": "एवन शर्मा फर्नीचर अटेंडेंस पोर्टल खोलने और सुरक्षित साइन इन करने के लिए यह QR कोड स्कैन करें।",
   "Emergency & Support Contact": "आपातकालीन और सपोर्ट संपर्क",
   "Factory & WhatsApp": "फ़ैक्टरी और व्हाट्सऐप",
+  "Factory Contact": "फ़ैक्टरी संपर्क",
   "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
   "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
   "Salary Slip": "सैलरी स्लिप",
@@ -1232,7 +1235,7 @@ function factoryShowcaseSection(compact = false) {
   const homeVisitBooking = compact ? "" : `
     <div class="home-visit-banner">
       <div class="home-visit-copy">
-        <div class="eyebrow">DOORSTEP HOME SERVICE · +91 70500 07624</div>
+        <div class="eyebrow">DOORSTEP HOME SERVICE · ${escapeHtml(activeDisplayPhone())}</div>
         <h3>Book a Free Home Visit</h3>
         <p>Share your room location and service needed — we confirm directly on WhatsApp.</p>
       </div>
@@ -2634,7 +2637,7 @@ function renderWorkspace() {
           <div class="topbar-right">${languageButton()}<button id="theme-toggle" class="button outline theme-toggle" type="button">${state.theme === "dark" ? "Light mode" : "Dark mode"}</button><button id="install-app" class="button outline install-shortcut">${isStandaloneApp() ? "App installed" : "Install app"}</button><span class="live-indicator"><i></i> System operational</span><span class="top-divider"></span><div class="user-chip">${avatarMarkup(profile.fullName, state.admin ? currentAdminPhotoUrl() : (state.profile?.photoURL || state.user?.photoURL || ""))}<div><b>${escapeHtml(profile.fullName)}</b><small>${state.admin ? "Administrator" : state.manager ? "Department manager" : escapeHtml(profile.designation || "Employee")}</small></div><span class="chevron" aria-hidden="true">${icons.chevronDown}</span></div></div>
         </header>
         <main class="page-content">${pageMarkup()}</main>
-        <footer class="page-footer"><span>© ${new Date().getFullYear()} Aone Sharma Furniture</span><span>Built for safer, simpler shift management</span></footer>
+        <footer class="page-footer"><span>© ${new Date().getFullYear()} Aone Sharma Furniture · ${escapeHtml(activeDisplayPhone())}</span><span>Built for safer, simpler shift management</span></footer>
       </section>
       <div class="sidebar-scrim" id="sidebar-scrim"></div>
     </div>`;
@@ -3429,8 +3432,8 @@ function settingsPage() {
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Company &amp; WhatsApp details</h2><p>Displayed automatically on printed salary slips, staff ID cards and WhatsApp quotes.</p></div></div>
       <form id="company-settings-form" class="form-grid">
         <label class="field-full">Factory address<input name="address" maxlength="180" placeholder="Industrial Area, Plot No. ..." value="${escapeHtml(company.address || "")}"></label>
-        <label>Contact phone<input name="phone" maxlength="30" placeholder="+91 98XXXXXXXX" value="${escapeHtml(company.phone || "")}"></label>
-        <label>WhatsApp number (digits + country code)<input name="whatsapp" maxlength="20" placeholder="9198XXXXXXXX" value="${escapeHtml(company.whatsapp || "")}"></label>
+        <label>Contact phone (ID card &amp; website)<input name="phone" maxlength="30" placeholder="+91 85272 60291" value="${escapeHtml(company.phone || "")}"></label>
+        <label>WhatsApp number (Support &amp; order chats)<input name="whatsapp" maxlength="20" placeholder="917050007624" value="${escapeHtml(company.whatsapp || "")}"></label>
         <label>GSTIN (optional)<input name="gst" maxlength="25" placeholder="22AAAAA0000A1Z5" value="${escapeHtml(company.gst || "")}"></label>
         <label>Authorized signatory<input name="signatory" maxlength="80" placeholder="Proprietor / Manager" value="${escapeHtml(company.signatory || "")}"></label>
         <div class="field-full modal-actions"><button class="button primary" type="submit">Save company details</button></div>
@@ -3713,7 +3716,7 @@ function printSalarySlip(slipId) {
   const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
     .format(new Date(`${slip.month}-01T12:00:00+05:30`));
   const company = state.settings?.company || {};
-  const companyMeta = [company.address, `Ph: ${company.phone || "+91 70500 07624"}`, company.gst ? `GSTIN: ${company.gst}` : ""].filter(Boolean).join(" · ");
+  const companyMeta = [company.address, `Ph: ${company.phone || DEFAULT_DISPLAY_PHONE}`, company.gst ? `GSTIN: ${company.gst}` : ""].filter(Boolean).join(" · ");
 
   const dialog = document.createElement("dialog");
   dialog.id = "aone-salary-slip-dialog";
@@ -4836,7 +4839,7 @@ function printAdminIdCard() {
     company: state.settings?.company || {},
     emergencyContact: {
       name: adminName,
-      phone: state.settings?.company?.phone || "+91 70500 07624",
+      phone: state.settings?.company?.phone || DEFAULT_DISPLAY_PHONE,
       relationship: "Owner / Admin"
     },
     language: state.language
