@@ -4053,3 +4053,363 @@ html.theme-dark .showcase-subhead .eyebrow {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ---------- Full Mobile Phone Fit (320px – 768px + iOS/Android safe areas) ---------- */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+.app-shell,
+.main-column,
+.page-content,
+.panel,
+.table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.app-shell,
+.auth-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+@media (max-width: 650px) {
+  .topbar {
+    margin: max(8px, env(safe-area-inset-top)) 8px 0;
+    height: 54px;
+    padding: 0 10px;
+    border-radius: 14px;
+    gap: 6px;
+  }
+  .topbar .mobile-menu {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    padding: 0;
+    border-radius: 10px;
+  }
+  .breadcrumb {
+    display: none;
+  }
+  .topbar-right {
+    margin-left: auto;
+    gap: 5px;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    overflow: hidden;
+  }
+  .topbar-right .button,
+  .topbar-right .language-toggle {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: 11px;
+    border-radius: 9px;
+    box-shadow: 0 2px 0 var(--btn-lip-outline), 0 4px 10px -6px rgba(10, 34, 38, 0.2);
+  }
+  .topbar-right #install-app {
+    max-width: 116px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-right .live-indicator,
+  .topbar-right .top-divider,
+  .topbar-right .user-chip > div:nth-child(2),
+  .topbar-right .chevron {
+    display: none;
+  }
+  .topbar-right .user-chip {
+    flex: 0 0 auto;
+    gap: 0;
+  }
+  .topbar-right .user-chip .avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 11px;
+  }
+
+  .sidebar {
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    max-width: 82vw;
+  }
+
+  .page-content {
+    padding: 12px 10px calc(86px + env(safe-area-inset-bottom));
+  }
+  .page-footer {
+    margin: 0 10px calc(76px + env(safe-area-inset-bottom));
+    padding: 12px 14px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    font-size: 11px;
+    text-align: left;
+  }
+
+  .page-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px 14px;
+    border-radius: 18px;
+  }
+  .page-heading h1 {
+    font-size: clamp(22px, 6.2vw, 28px);
+    line-height: 1.15;
+  }
+  .payroll-head-actions,
+  .report-export-actions {
+    width: 100%;
+  }
+  .payroll-head-actions .button,
+  .report-export-actions .button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .panel {
+    padding: 14px;
+    border-radius: 18px;
+  }
+  .panel-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .panel-heading .button {
+    max-width: 100%;
+  }
+
+  /* Prevent iOS Safari zoom on input focus */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .form-grid,
+  .inline-fields,
+  .inline-add-form,
+  .report-filters,
+  .request-create-grid,
+  .directory-toolbar,
+  .support-layout,
+  .bulk-assign-form,
+  .home-visit-form,
+  .showcase-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px;
+  }
+  .inline-add-form .button,
+  .report-filters .button,
+  .bulk-assign-form .button,
+  .modal-actions .button,
+  .checkin-panel .checkin-actions #checkin,
+  .checkin-panel .checkin-actions #checkout {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+  .modal-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .stat-grid,
+  .employee-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+  }
+  .time-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+  .time-cards > div {
+    padding: 10px;
+  }
+  .time-cards b {
+    font-size: 13.5px;
+  }
+
+  .checkin-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .checkin-actions .voice-toggle {
+    align-self: flex-start;
+  }
+
+  .request-card,
+  .wa-bot-top,
+  .unassigned-shift-bar,
+  .push-optin-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .request-side,
+  .push-optin-actions,
+  .admin-photo-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .payroll-summary-strip {
+    gap: 6px;
+  }
+  .payroll-summary-pill {
+    flex: 1 1 auto;
+    font-size: 11.5px;
+    padding: 7px 10px;
+  }
+
+  .shift-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .shift-row .deadline-label {
+    margin-left: 0;
+  }
+
+  .attendance-calendar .calendar-grid {
+    gap: 4px;
+  }
+  .calendar-day:not(.calendar-empty) {
+    min-height: 40px;
+    padding: 4px 2px;
+    border-radius: 9px;
+  }
+  .calendar-day b {
+    font-size: 12px;
+  }
+  .calendar-day small {
+    font-size: 9px;
+  }
+
+  /* Dialogs & Modals fit phone cleanly */
+  .modal,
+  .aone-id-dialog,
+  .aone-salary-dialog {
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
+    max-height: 92dvh !important;
+    margin: auto;
+    border-radius: 18px;
+  }
+  .modal-card {
+    padding: 16px;
+  }
+  .id-modal-bar,
+  .slip-modal-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .id-modal-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .id-modal-actions .button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .id-sheet-print {
+    padding: 12px;
+    gap: 14px;
+  }
+  .id-card-face {
+    width: 100%;
+    max-width: 320px;
+    min-height: auto;
+  }
+  .slip-sheet-print {
+    padding: 14px;
+  }
+  .slip-brand {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .slip-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .slip-attendance {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  /* Auth / Login / Signup on phone */
+  .auth-card-wrap {
+    padding: 12px;
+  }
+  .auth-card {
+    padding: 20px 16px;
+    border-radius: 22px;
+  }
+  .auth-brand {
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+  .brand-headline {
+    font-size: clamp(28px, 8vw, 38px);
+  }
+  .auth-aside {
+    padding: 20px 14px max(28px, env(safe-area-inset-bottom));
+  }
+
+  /* Floating WhatsApp button safe from gesture bar & bottom buttons */
+  .wa-support-fab {
+    right: 12px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    padding: 10px 14px;
+    font-size: 12.5px;
+  }
+  .toast-root {
+    left: 10px;
+    right: 10px;
+    bottom: max(70px, calc(env(safe-area-inset-bottom) + 64px));
+    max-width: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .topbar {
+    margin: max(6px, env(safe-area-inset-top)) 6px 0;
+    padding: 0 8px;
+  }
+  .topbar-right {
+    gap: 4px;
+  }
+  .topbar-right .button,
+  .topbar-right .language-toggle {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+  .topbar-right #install-app {
+    max-width: 82px;
+  }
+  .page-content {
+    padding: 10px 8px calc(86px + env(safe-area-inset-bottom));
+  }
+  .panel {
+    padding: 12px;
+  }
+  .stat-grid,
+  .employee-stats {
+    gap: 8px;
+  }
+  .stat-card {
+    padding: 12px;
+  }
+  .stat-card strong {
+    font-size: 22px;
+  }
+}
