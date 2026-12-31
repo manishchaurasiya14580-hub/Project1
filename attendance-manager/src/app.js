@@ -41,14 +41,12 @@ import {
 } from "./scene3d.js";
 import { initTilt3d, refreshTilt3d } from "./tilt3d.js";
 import {
-  captureLiveSelfie,
   evaluateGeofence,
   formatDurationHms,
   getHolidayMap,
   getWorkAnniversaries,
   openPhotoLightbox,
   openPrintableIdCard,
-  openSelfieViewer,
   speakAttendance,
   whatsAppUrl
 } from "./features.js";
@@ -77,7 +75,7 @@ const state = {
   employees: [], shifts: [], attendance: [], monthAttendance: [], leaves: [], corrections: [], announcements: [],
   supportChats: [], supportMessages: [], activeSupportChatId: "",
   incidents: [], shiftSwaps: [], emergencyContacts: [], effectiveShiftId: "", salarySlips: [], advances: [],
-  shiftAssignments: [], remoteApprovals: [],
+  shiftAssignments: [], remoteApprovals: [], quickAdvanceUid: "",
   notifications: [], liveNotifications: [], notificationPushEnabled: false, notificationPermission: "default",
   notificationSetupError: "",
   settings: null, auditLogs: [], busy: false, authFlow: false, workspaceRetrying: false,
@@ -100,8 +98,6 @@ const validPhotoUrl = (url = "") => {
   const s = String(url || "").trim();
   return (/^https:\/\//i.test(s) && s.length <= 600) || /^data:image\/(jpeg|png|webp);base64,/.test(s) ? s : "";
 };
-const validSelfieUrl = (url = "") => /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(String(url || "")) && String(url || "").length <= 90000;
-const isSelfieCheckInRequired = (settings = state.settings) => settings?.requireSelfie !== false;
 const currentAdminPhotoUrl = () => validPhotoUrl(state.settings?.adminPhotoURL || (state.admin ? state.user?.photoURL : "") || "");
 function avatarMarkup(name = "", photoUrl = "", extraClass = "") {
   const safeName = String(name || "User");
@@ -830,18 +826,27 @@ const hindiTranslations = {
   "Emergency & Support Contact": "आपातकालीन और सपोर्ट संपर्क",
   "Factory & WhatsApp": "फ़ैक्टरी और व्हाट्सऐप",
   "Factory Contact": "फ़ैक्टरी संपर्क",
-  "Live Selfie Verification": "लाइव सेल्फ़ी सत्यापन",
-  "Require live front-camera selfie on check-in": "चेक-इन पर लाइव फ़्रंट-कैमरा सेल्फ़ी अनिवार्य करें",
-  "Save selfie setting": "सेल्फ़ी सेटिंग सेव करें",
-  "SELFIE": "सेल्फ़ी",
-  "View check-in selfie": "चेक-इन सेल्फ़ी देखें",
-  "Check-in selfie": "चेक-इन सेल्फ़ी",
-  "Live selfie verification required on check-in.": "चेक-इन पर लाइव सेल्फ़ी सत्यापन अनिवार्य है।",
-  "Selfie setting saved.": "सेल्फ़ी सेटिंग सेव हो गई।",
-  "Gallery uploads are blocked; only live front camera is accepted.": "गैलरी फ़ोटो अनुमति नहीं है; केवल लाइव फ़्रंट कैमरा मान्य है।",
-  "Anti-proxy check": "प्रॉक्सी रोकथाम",
-  "Live selfie ON": "लाइव सेल्फ़ी चालू",
-  "Live selfie OFF": "लाइव सेल्फ़ी बंद",
+  "Pay type": "वेतन प्रकार",
+  "Monthly (Fixed Salary)": "मासिक (फ़िक्स सैलरी)",
+  "Daily Wage (Per Day / Dihadi)": "दैनिक मज़दूरी (रोज़ / दिहाड़ी)",
+  "Daily wage rate (INR/day)": "दैनिक दर (₹/दिन)",
+  "Monthly salary (INR)": "मासिक सैलरी (₹)",
+  "Default pay rate (INR)": "डिफ़ॉल्ट वेतन / दैनिक दर (₹)",
+  "Add Advance / Kharch": "एडवांस / खर्चा जोड़ें",
+  "+ Add Advance / Kharch": "+ एडवांस / खर्चा जोड़ें",
+  "+ Advance": "+ एडवांस",
+  "Total Advance This Month": "इस महीने कुल एडवांस",
+  "Monthly staff": "मासिक कर्मचारी",
+  "Daily-wage staff": "दिहाड़ी कर्मचारी",
+  "Daily Wage": "दैनिक (दिहाड़ी)",
+  "Monthly Fixed": "मासिक फ़िक्स",
+  "Daily Wage Slip": "दैनिक मज़दूरी स्लिप",
+  "Pay Rate": "वेतन दर",
+  "Days Paid": "भुगतान दिन",
+  "PAY TYPE": "वेतन प्रकार",
+  "Quickly record cash advance / kharch, bonus, or deduction. Totals auto-fill in salary slips.": "नगद एडवांस / खर्चा, बोनस या कटौती तुरंत दर्ज करें। सैलरी स्लिप में अपने-आप जुड़ जाएगा।",
+  "Supports both Fixed Monthly Salary and Daily Wage (per day / dihadi) employees. Advances & overtime auto-sync.": "फ़िक्स मासिक सैलरी और रोज़ / दिहाड़ी — दोनों तरह के कर्मचारियों की स्लिप बनाएँ। एडवांस और ओवरटाइम अपने-आप जुड़ते हैं।",
+  "Advance recorded.": "एडवांस दर्ज हो गया।",
   "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
   "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
   "Salary Slip": "सैलरी स्लिप",
@@ -1840,11 +1845,8 @@ async function liveCheckGeofenceContext(uid, workDate, altDate = "") {
     ...approvalRefs
   ]);
   const geofence = settingsSnap?.exists?.() ? (settingsSnap.data().geofence || null) : (state.settings?.geofence || null);
-  const requireSelfie = settingsSnap?.exists?.()
-    ? settingsSnap.data().requireSelfie !== false
-    : state.settings?.requireSelfie !== false;
   const remoteApproved = approvalSnaps.some((snap) => snap?.exists?.() && snap.data().status === "approved");
-  return { geofence, remoteApproved, strict: isStrictGeofenceActive(geofence), requireSelfie };
+  return { geofence, remoteApproved, strict: isStrictGeofenceActive(geofence) };
 }
 
 async function completeVerifiedSignIn(user, { allowEmployeeSetup = false } = {}) {
@@ -2973,10 +2975,9 @@ function employeeOverview() {
       : strictFence
         ? `<div class="geofence-status-bar is-strict"><span class="geo-ico">${icons.target}</span><b>Factory ${fenceRadius}m fence active</b><small>${state.language === "hi" ? `चेक-इन और चेक-आउट के लिए फ़ैक्टरी के ${fenceRadius} मीटर के अंदर रहें या एडमिन से रिमोट मंज़ूरी लें।` : `Stay within ${fenceRadius}m of the factory to check in or out, or request Admin remote approval.`}</small><button type="button" class="button small outline" id="quick-request-remote">Request Remote Approval</button></div>`
         : "";
-  const selfieActive = isSelfieCheckInRequired();
-  const locationNote = `${strictFence && todayRemote?.status !== "approved"
+  const locationNote = strictFence && todayRemote?.status !== "approved"
     ? `GPS required (${fenceRadius}m factory limit unless Admin approves remote).`
-    : "Location is optional. If allowed, your check-in location is saved for attendance review."}${selfieActive && todayRemote?.status !== "approved" ? " · Live selfie verification required on check-in." : ""}`;
+    : "Location is optional. If allowed, your check-in location is saved for attendance review.";
   const pushOptInBanner = ("Notification" in window && Notification.permission === "default" && localStorage.getItem("aone-push-prompt-dismissed") !== "1")
     ? `<section class="panel push-optin-banner"><div><b>Turn on phone alerts</b><small>Get instant notifications for announcements, salary slips, advances &amp; remote approvals.</small></div><div class="push-optin-actions"><button type="button" class="button primary small" id="quick-enable-notifications">Enable alerts</button><button type="button" class="button outline small" id="dismiss-push-prompt">Not now</button></div></section>`
     : "";
@@ -3023,16 +3024,13 @@ function formatLocationChip(loc, isRemote, prefix = "") {
 
 function attendanceTable(records, employee = null) {
   if (!records.length) return emptyState("No attendance records", "Attendance records will show here after a check-in.", icons.clock);
-  return `<div class="table-wrap"><table><thead><tr><th>WORK DATE</th>${canReviewTeam() ? "<th>EMPLOYEE</th>" : ""}<th>CHECK IN</th><th>CHECK OUT</th><th>OVERTIME</th><th>SELFIE</th><th>LOCATION</th><th>STATUS</th></tr></thead><tbody>${records.map((record) => {
+  return `<div class="table-wrap"><table><thead><tr><th>WORK DATE</th>${canReviewTeam() ? "<th>EMPLOYEE</th>" : ""}<th>CHECK IN</th><th>CHECK OUT</th><th>OVERTIME</th><th>LOCATION</th><th>STATUS</th></tr></thead><tbody>${records.map((record) => {
     const person = employee || state.employees.find((item) => item.id === record.uid);
     const status = attendanceStatus(record, person);
     const inChip = formatLocationChip(record.location, record.remoteOverride === true, record.checkOutLocation || record.checkOutRemoteOverride ? "In" : "");
     const outChip = formatLocationChip(record.checkOutLocation, record.checkOutRemoteOverride === true, "Out");
     const location = [inChip, outChip].filter(Boolean).join("<br>") || "—";
-    const selfieCell = validSelfieUrl(record.checkInSelfie)
-      ? `<button type="button" class="selfie-thumb-btn" data-view-selfie="${escapeHtml(record.id)}" aria-label="View check-in selfie"><img src="${escapeHtml(record.checkInSelfie)}" alt="Check-in selfie"></button>`
-      : "—";
-    return `<tr><td>${dateLabel(reportDate(record))}${record.corrected ? ` <small class="correction-mark">Corrected</small>` : ""}</td>${canReviewTeam() ? `<td>${employeeCell(person)}</td>` : ""}<td>${timeLabel(record.checkIn)}</td><td>${timeLabel(record.checkOut)}</td><td>${record.checkOut ? formatOvertime(overtimeMinutes(record, person)) : "—"}</td><td>${selfieCell}</td><td>${location}</td><td>${badge(status)}</td></tr>`;
+    return `<tr><td>${dateLabel(reportDate(record))}${record.corrected ? ` <small class="correction-mark">Corrected</small>` : ""}</td>${canReviewTeam() ? `<td>${employeeCell(person)}</td>` : ""}<td>${timeLabel(record.checkIn)}</td><td>${timeLabel(record.checkOut)}</td><td>${record.checkOut ? formatOvertime(overtimeMinutes(record, person)) : "—"}</td><td>${location}</td><td>${badge(status)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
@@ -3062,7 +3060,7 @@ function employeesPage() {
     </section>
     ${state.admin ? `<section class="panel"><div class="panel-heading"><div><h2>Emergency contacts</h2><p>Restricted to administrators; employees manage their own contact details.</p></div></div>${emergencyContactsTable()}</section>
     <dialog id="employee-dialog" class="modal"><form id="employee-form" class="modal-card"><div class="modal-heading"><div><div class="eyebrow">EMPLOYEE DETAILS</div><h2>Edit employee</h2></div><button type="button" class="modal-close" data-close aria-label="Close">${icons.close}</button></div><p class="modal-copy">Update employee details, department, assigned shift and manager role. Login email cannot be changed here.</p>
-      <div class="form-grid"><input type="hidden" name="uid"><label>Full name<input name="fullName" required maxlength="90" autocomplete="name"></label><label>Work email<input name="email" type="email" required readonly autocomplete="email"></label><label>Employee ID<input name="employeeId" required maxlength="30" autocomplete="off"></label><label>Department<input name="department" required maxlength="60" autocomplete="organization"></label><label>Designation<input name="designation" required maxlength="60" autocomplete="organization-title"></label><label>Role<select name="role"><option value="employee">Employee</option><option value="manager">Department manager</option></select></label><label>Default shift<select name="shiftId" required>${shiftOptions.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></label><label>Joining date<input name="joiningDate" type="date" required></label></div>
+      <div class="form-grid"><input type="hidden" name="uid"><label>Full name<input name="fullName" required maxlength="90" autocomplete="name"></label><label>Work email<input name="email" type="email" required readonly autocomplete="email"></label><label>Employee ID<input name="employeeId" required maxlength="30" autocomplete="off"></label><label>Department<input name="department" required maxlength="60" autocomplete="organization"></label><label>Designation<input name="designation" required maxlength="60" autocomplete="organization-title"></label><label>Role<select name="role"><option value="employee">Employee</option><option value="manager">Department manager</option></select></label><label>Pay type<select name="payType"><option value="monthly">Monthly (Fixed Salary)</option><option value="daily">Daily Wage (Per Day / Dihadi)</option></select></label><label>Default pay rate (INR)<input name="payRate" type="number" min="0" step="0.01" placeholder="e.g. 18000 or 600"></label><label>Default shift<select name="shiftId" required>${shiftOptions.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.name)}</option>`).join("")}</select></label><label>Joining date<input name="joiningDate" type="date" required></label></div>
       <div class="modal-actions"><button type="button" class="button outline" data-close>Cancel</button><button class="button primary" type="submit">Save changes</button></div></form></dialog>` : ""}`;
 }
 
@@ -3072,7 +3070,10 @@ function employeeDirectory(employees) {
     const remoteToday = state.admin && hasRemoteApprovalFor(employee.id, todayKey());
     const empShift = getDefaultFactoryShift();
     const shiftCell = escapeHtml(selectedShift(employee.shiftId)?.name || empShift.name);
-    return `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small></td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${shiftCell}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}${remoteToday ? ` <span class="badge remote-approved">Remote OK</span>` : ""}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-grant-remote="${escapeHtml(employee.id)}">${remoteToday ? "Revoke Remote" : "Allow Remote"}</button> <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`;
+    const payLine = state.admin && (employee.payType || Number(employee.payRate || 0) > 0)
+      ? `<small class="email-line">${employee.payType === "daily" ? `Daily Wage${Number(employee.payRate || 0) > 0 ? ` · ${rupee(employee.payRate)}/day` : ""}` : `Monthly Fixed${Number(employee.payRate || 0) > 0 ? ` · ${rupee(employee.payRate)}` : ""}`}</small>`
+      : "";
+    return `<tr><td>${employeeCell(employee)}<small class="email-line">${escapeHtml(employee.email)}</small>${payLine}</td><td>${escapeHtml(employee.department)}</td><td>${escapeHtml(employee.designation)}</td><td>${employee.role === "manager" ? "Manager" : "Employee"}</td><td class="employee-shift-cell">${shiftCell}</td><td>${dateLabel(employee.joiningDate)}</td><td>${badge(employee.active ? "Active" : "Inactive")}${remoteToday ? ` <span class="badge remote-approved">Remote OK</span>` : ""}</td><td><button class="row-action" data-id-card="${escapeHtml(employee.id)}">ID Card</button>${state.admin ? ` <button class="row-action" data-quick-advance="${escapeHtml(employee.id)}">+ Advance</button> <button class="row-action" data-grant-remote="${escapeHtml(employee.id)}">${remoteToday ? "Revoke Remote" : "Allow Remote"}</button> <button class="row-action" data-edit-employee="${escapeHtml(employee.id)}">Edit</button> <button class="row-action" data-toggle-employee="${escapeHtml(employee.id)}" aria-label="${employee.active ? "Deactivate" : "Activate"} ${escapeHtml(employee.fullName)}">${employee.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
@@ -3478,11 +3479,6 @@ function settingsPage() {
         <label>Allowed radius (meters)<input name="radiusMeters" type="number" min="20" max="5000" value="${Number(geofence.radiusMeters || 300)}"></label>
         <div class="field-full modal-actions"><button type="button" class="button primary" id="capture-save-geofence">Capture &amp; Save Current Location (300m)</button><button type="button" class="button outline" id="use-current-geofence">Fill location only</button><button class="button outline" type="submit">Save geofence</button></div>
       </form><p id="geofence-capture-status" class="form-help" aria-live="polite">${geofence.latitude != null && geofence.longitude != null ? `Saved pin: ${Number(geofence.latitude).toFixed(5)}, ${Number(geofence.longitude).toFixed(5)} · Radius: ${Number(geofence.radiusMeters || 300)}m · Mode: ${geofence.enforceStrict ? "Strict (block outside)" : "Informational only"}` : "No factory coordinates saved yet. Employees are not blocked until you save a location."}</p></section>
-    <section class="panel settings-section"><div class="panel-heading"><div><h2>Live Selfie Verification</h2><p>Stop proxy attendance by requiring a live front-camera selfie with timestamp watermark at check-in (stored free, compressed ~15–25 KB JPEG).</p></div><span class="badge ${isSelfieCheckInRequired() ? "present" : "late"}">${isSelfieCheckInRequired() ? "Live selfie ON" : "Live selfie OFF"}</span></div>
-      <form id="selfie-settings-form" class="form-grid">
-        <label class="field-full toggle-row"><input type="checkbox" name="requireSelfie" ${isSelfieCheckInRequired() ? "checked" : ""}><span>Require live front-camera selfie on check-in</span></label>
-        <div class="field-full modal-actions"><button class="button primary" type="submit">Save selfie setting</button></div>
-      </form><p class="form-help">Gallery uploads are blocked; only live front camera is accepted.</p></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Permanent Factory Shift</h2><p>One permanent shift for every employee — 9:00 AM to 7:00 PM (10 hours).</p></div><button class="button outline" data-edit-shift="${escapeHtml(getDefaultFactoryShift().id)}">Edit shift rules</button></div><div class="notice info">Overtime starts automatically after ${escapeHtml(shiftTimeLabel(getDefaultFactoryShift().endTime))} and once the full scheduled shift duration is worked (late arrival time is made up first).</div>
       ${(() => {
         const primaryShift = getDefaultFactoryShift();
@@ -3552,23 +3548,38 @@ function salaryCalculation(employee, month, inputs = {}, records = state.monthAt
   const approvedOvertimeMinutes = employeeRecords
     .filter((record) => record.overtimeApproval === "approved")
     .reduce((total, record) => total + overtimeMinutes(record, employee), 0);
-  const basic = Number(inputs.basic || 0);
+  const payType = (inputs.payType || employee.payType) === "daily" ? "daily" : "monthly";
+  const basic = Number(inputs.basic ?? employee.payRate ?? 0);
+  const dailyRate = payType === "daily" ? Number(inputs.dailyRate ?? inputs.basic ?? employee.payRate ?? 0) : 0;
   const allowances = Number(inputs.allowances || 0);
   const overtimeRate = Number(inputs.overtimeRate || 0);
   const advanceDeduction = Number(inputs.advanceDeduction || 0);
   const otherDeductions = Number(inputs.otherDeductions || 0);
-  const monthlyEarnings = basic + allowances;
-  const perDay = workingDates.length ? monthlyEarnings / workingDates.length : 0;
-  const unpaidLeaveDeduction = unpaidLeaveDays * perDay;
-  const absentDeduction = absentDays * perDay;
-  const halfDayDeduction = halfDays * perDay * 0.5;
-  // Fixed: deduct unpaid leave, absences, and half-day difference ONCE (no double deduction).
-  const earnedSalary = Math.max(0, monthlyEarnings - unpaidLeaveDeduction - absentDeduction - halfDayDeduction);
+  let perDay = 0;
+  let unpaidLeaveDeduction = 0;
+  let absentDeduction = 0;
+  let halfDayDeduction = 0;
+  let earnedSalary = 0;
+  if (payType === "daily") {
+    // Daily-wage (dihadi): pay only for days actually worked (full day = 1x, half day = 0.5x).
+    perDay = dailyRate;
+    earnedSalary = Math.max(0, effectivePresentCredits * dailyRate + allowances);
+  } else {
+    const monthlyEarnings = basic + allowances;
+    perDay = workingDates.length ? monthlyEarnings / workingDates.length : 0;
+    unpaidLeaveDeduction = unpaidLeaveDays * perDay;
+    absentDeduction = absentDays * perDay;
+    halfDayDeduction = halfDays * perDay * 0.5;
+    // Deduct unpaid leave, absences, and half-day difference ONCE (no double deduction).
+    earnedSalary = Math.max(0, monthlyEarnings - unpaidLeaveDeduction - absentDeduction - halfDayDeduction);
+  }
   const overtimePay = (approvedOvertimeMinutes / 60) * overtimeRate;
   const grossPay = earnedSalary + overtimePay;
   const totalDeductions = unpaidLeaveDeduction + absentDeduction + halfDayDeduction + advanceDeduction + otherDeductions;
   const netPay = Math.max(0, grossPay - advanceDeduction - otherDeductions);
   return {
+    payType,
+    dailyRate,
     workingDays: workingDates.length,
     holidayDays: monthDates.filter((date) => holidays.has(date)).length,
     presentDays,
@@ -3619,36 +3630,56 @@ function salarySlipsPage() {
   const month = todayKey().slice(0, 7);
   if (state.admin) {
     const activeEmployees = state.employees.filter((employee) => employee.active);
+    const preselectUid = state.quickAdvanceUid && activeEmployees.some((e) => e.id === state.quickAdvanceUid)
+      ? state.quickAdvanceUid
+      : "";
     const employeeOptions = activeEmployees.map((employee) =>
-      `<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.fullName)} (${escapeHtml(employee.employeeId)})</option>`
+      `<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.fullName)} (${escapeHtml(employee.employeeId)}) · ${employee.payType === "daily" ? "Daily" : "Monthly"}</option>`
     ).join("");
-    return `${headerBlock("FACTORY PAYROLL", "Salary slips", "Generate duty-based salary slips, track advances and export monthly payroll.", `<button type="button" class="button outline" id="export-payroll-csv">${icons.download} Export Payroll CSV</button>`)}
-      <section class="panel salary-form-panel"><div class="panel-heading"><div><h2>Generate monthly salary slip</h2><p>Holidays, half-days, approved corrections, overtime and advances auto-sync. Unpaid leave and absences are deducted only once.</p></div></div>
+    const advanceOptions = activeEmployees.map((employee) =>
+      `<option value="${escapeHtml(employee.id)}" ${employee.id === preselectUid ? "selected" : ""}>${escapeHtml(employee.fullName)} (${escapeHtml(employee.employeeId)})</option>`
+    ).join("");
+    const monthAdvanceTotal = state.advances
+      .filter((entry) => entry.month === month && entry.type !== "bonus" && entry.type !== "deduction")
+      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+    const dailyStaffCount = activeEmployees.filter((e) => e.payType === "daily").length;
+    const monthlyStaffCount = activeEmployees.length - dailyStaffCount;
+    return `${headerBlock("FACTORY PAYROLL", "Salary slips", "Supports both Fixed Monthly Salary and Daily Wage (per day / dihadi) employees. Advances & overtime auto-sync.", `<div class="payroll-head-actions"><button type="button" class="button primary" id="jump-add-advance">+ Add Advance / Kharch</button><button type="button" class="button outline" id="export-payroll-csv">${icons.download} Export Payroll CSV</button></div>`)}
+      <div class="payroll-summary-strip">
+        <span class="payroll-summary-pill">Total Advance This Month: <b>${rupee(monthAdvanceTotal)}</b></span>
+        <span class="payroll-summary-pill">Daily-wage staff: <b>${dailyStaffCount}</b></span>
+        <span class="payroll-summary-pill">Monthly staff: <b>${monthlyStaffCount}</b></span>
+      </div>
+      <section class="panel salary-form-panel" id="advance-section"><div class="panel-heading"><div><h2>Add Advance / Kharch &amp; Bonus</h2><p>Quickly record cash advance / kharch, bonus, or deduction. Totals auto-fill in salary slips.</p></div></div>
+      <form id="advance-form" class="form-grid">
+        <label>Employee<select name="uid" required><option value="">Select employee</option>${advanceOptions}</select></label>
+        <label>Month<input name="month" type="month" value="${month}" required></label>
+        <label>Date<input name="date" type="date" value="${todayKey()}" required></label>
+        <label>Type<select name="type"><option value="advance">Advance / Kharch</option><option value="bonus">Bonus / Allowance</option><option value="deduction">Other deduction</option></select></label>
+        <label>Amount (INR)<input name="amount" type="number" min="1" step="0.01" placeholder="e.g. 500" required></label>
+        <label>Note<input name="note" maxlength="300" placeholder="Cash advance, festival bonus…" autocomplete="off"></label>
+        <div class="field-full modal-actions"><button class="button primary" type="submit">+ Add Advance / Kharch</button></div>
+      </form>
+      ${advancesTable(state.advances, true)}</section>
+      <section class="panel salary-form-panel"><div class="panel-heading"><div><h2>Generate monthly salary slip</h2><p>Choose Fixed Monthly Salary or Daily Wage (per day / dihadi) per employee. Holidays, half-days, overtime and advances auto-sync.</p></div></div>
       <form id="salary-slip-form" class="form-grid salary-slip-form">
         <label>Month<input name="month" type="month" value="${month}" required></label>
         <label>Employee<select name="uid" required><option value="">Select employee</option>${employeeOptions}</select></label>
-        <label>Basic salary (INR)<input name="basic" type="number" min="0" step="0.01" value="0" required></label>
+        <label>Pay type<select name="payType"><option value="monthly">Monthly (Fixed Salary)</option><option value="daily">Daily Wage (Per Day / Dihadi)</option></select></label>
+        <label><span id="salary-rate-label">Monthly salary (INR)</span><input name="basic" type="number" min="0" step="0.01" value="0" required></label>
         <label>Allowances / Bonus (INR)<input name="allowances" type="number" min="0" step="0.01" value="0"></label>
         <label>Overtime rate (INR/hour)<input name="overtimeRate" type="number" min="0" step="0.01" value="0"></label>
         <label>Advance deducted (INR)<input name="advanceDeduction" type="number" min="0" step="0.01" value="0"></label>
         <label>Other deductions (INR)<input name="otherDeductions" type="number" min="0" step="0.01" value="0"></label>
-        <label>Payment note<input name="paymentNote" maxlength="300" placeholder="Optional bank or payment note" autocomplete="off"></label>
+        <label class="field-full">Payment note<input name="paymentNote" maxlength="300" placeholder="Optional bank or payment note" autocomplete="off"></label>
         <div class="field-full modal-actions"><button class="button primary" type="submit">Generate salary slip</button></div>
       </form></section>
-      <section class="panel salary-form-panel"><div class="panel-heading"><div><h2>Advance / kharch &amp; bonus ledger</h2><p>Selecting an employee &amp; month above automatically pulls totals from this ledger.</p></div></div>
-      <form id="advance-form" class="form-grid">
-        <label>Employee<select name="uid" required><option value="">Select employee</option>${employeeOptions}</select></label>
-        <label>Month<input name="month" type="month" value="${month}" required></label>
-        <label>Date<input name="date" type="date" value="${todayKey()}" required></label>
-        <label>Type<select name="type"><option value="advance">Advance / Kharch</option><option value="bonus">Bonus / Allowance</option><option value="deduction">Other deduction</option></select></label>
-        <label>Amount (INR)<input name="amount" type="number" min="1" step="0.01" required></label>
-        <label>Note<input name="note" maxlength="300" placeholder="Cash advance, festival bonus…" autocomplete="off"></label>
-        <div class="field-full modal-actions"><button class="button outline" type="submit">Record entry</button></div>
-      </form>
-      ${advancesTable(state.advances, true)}</section>
       ${salarySlipList(state.salarySlips)}`;
   }
-  return `${headerBlock("YOUR PAYROLL", "Salary slips", "View and print your monthly salary slips and advance history.")}${salarySlipList(state.salarySlips)}<section class="panel"><div class="panel-heading"><div><h2>Your advance &amp; bonus ledger</h2><p>Recorded entries from your administrator</p></div></div>${advancesTable(state.advances, false)}</section>`;
+  const ownAdvanceTotal = state.advances
+    .filter((entry) => entry.month === month && entry.type !== "bonus" && entry.type !== "deduction")
+    .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+  return `${headerBlock("YOUR PAYROLL", "Salary slips", "View and print your monthly or daily-wage slips and advance history.")}<div class="payroll-summary-strip"><span class="payroll-summary-pill">Total Advance This Month: <b>${rupee(ownAdvanceTotal)}</b></span></div>${salarySlipList(state.salarySlips)}<section class="panel"><div class="panel-heading"><div><h2>Your advance &amp; bonus ledger</h2><p>Recorded entries from your administrator</p></div></div>${advancesTable(state.advances, false)}</section>`;
 }
 
 function advancesTable(entries, canDelete) {
@@ -3661,9 +3692,10 @@ function advancesTable(entries, canDelete) {
 
 function salarySlipList(slips) {
   if (!slips.length) return `<section class="panel">${emptyState("No salary slips", "Generated salary slips will appear here.", icons.download)}</section>`;
-  return `<section class="panel salary-slip-list"><div class="table-wrap"><table><thead><tr><th>MONTH</th><th>EMPLOYEE</th><th>WORKING DAYS</th><th>PRESENT</th><th>LEAVE</th><th>NET PAY</th><th></th></tr></thead><tbody>${slips.map((slip) => {
+  return `<section class="panel salary-slip-list"><div class="table-wrap"><table><thead><tr><th>MONTH</th><th>EMPLOYEE</th><th>PAY TYPE</th><th>WORKING DAYS</th><th>PRESENT</th><th>LEAVE</th><th>NET PAY</th><th></th></tr></thead><tbody>${slips.map((slip) => {
     const employee = state.employees.find((item) => item.id === slip.uid);
-    return `<tr><td>${escapeHtml(slip.month)}</td><td>${escapeHtml(employee?.fullName || slip.employeeName || "Employee")}</td><td>${Number(slip.workingDays || 0)}</td><td>${Number(slip.presentDays || 0)}</td><td>${Number(slip.paidLeaveDays || 0) + Number(slip.unpaidLeaveDays || 0)}</td><td><b>${rupee(slip.netPay)}</b></td><td><button class="row-action" data-print-salary="${escapeHtml(slip.id)}">Print / PDF</button> <button class="row-action" data-wa-salary="${escapeHtml(slip.id)}">WhatsApp</button></td></tr>`;
+    const typeLabel = slip.payType === "daily" ? `Daily (${rupee(slip.dailyRate || slip.basic)}/d)` : "Monthly";
+    return `<tr><td>${escapeHtml(slip.month)}</td><td>${escapeHtml(employee?.fullName || slip.employeeName || "Employee")}</td><td>${escapeHtml(typeLabel)}</td><td>${Number(slip.workingDays || 0)}</td><td>${Number(slip.presentDays || 0)}</td><td>${Number(slip.paidLeaveDays || 0) + Number(slip.unpaidLeaveDays || 0)}</td><td><b>${rupee(slip.netPay)}</b></td><td><button class="row-action" data-print-salary="${escapeHtml(slip.id)}">Print / PDF</button> <button class="row-action" data-wa-salary="${escapeHtml(slip.id)}">WhatsApp</button></td></tr>`;
   }).join("")}</tbody></table></div></section>`;
 }
 
@@ -3710,7 +3742,11 @@ async function saveSalarySlip(event) {
     const approvedCorrections = correctionSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
     const monthRecords = applyApprovedCorrections(rawRecords, approvedCorrections);
     const monthLeaves = leaveSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-    const calculation = salaryCalculation(employee, values.month, values, monthRecords, monthLeaves);
+    const calculation = salaryCalculation(employee, values.month, {
+      ...values,
+      payType: values.payType === "daily" ? "daily" : "monthly",
+      dailyRate: values.payType === "daily" ? Number(values.basic || 0) : 0
+    }, monthRecords, monthLeaves);
     const existingSlip = state.salarySlips.find((item) => item.id === slipId);
     await setDoc(doc(db, "salarySlips", slipId), {
       uid: employee.id,
@@ -3766,7 +3802,7 @@ function printSalarySlip(slipId) {
           <img src="${BRAND_LOGO_3D_PRINT}" alt="Aone Sharma Furniture">
           <div>
             <h1>Aone Sharma Furniture</h1>
-            <p>Salary Slip · ${escapeHtml(monthLabel)}</p>
+            <p>${slip.payType === "daily" ? "Daily Wage Slip" : "Salary Slip"} · ${escapeHtml(monthLabel)}</p>
             ${companyMeta ? `<p>${escapeHtml(companyMeta)}</p>` : ""}
           </div>
           <div class="slip-period"><b>Employee ID</b><br>${escapeHtml(slip.employeeId)}</div>
@@ -3775,7 +3811,7 @@ function printSalarySlip(slipId) {
           <div><span>Employee</span><b>${escapeHtml(slip.employeeName)}</b></div>
           <div><span>Department</span><b>${escapeHtml(slip.department)}</b></div>
           <div><span>Designation</span><b>${escapeHtml(slip.designation)}</b></div>
-          <div><span>Month</span><b>${escapeHtml(monthLabel)}</b></div>
+          <div><span>Pay Type</span><b>${slip.payType === "daily" ? `Daily Wage (${rupee(slip.dailyRate || slip.basic)}/day)` : "Monthly Fixed"}</b></div>
         </section>
         <section class="slip-attendance">
           <div><b>${Number(slip.workingDays || 0)}</b><span>Working days</span></div>
@@ -3786,13 +3822,15 @@ function printSalarySlip(slipId) {
           <div><b>${Number(slip.absentDays || 0)}</b><span>Absent</span></div>
         </section>
         <section class="slip-totals">
-          <div><span>Basic salary</span><b>${rupee(slip.basic)}</b></div>
+          ${slip.payType === "daily"
+            ? `<div><span>Daily wage rate (${escapeHtml(String(slip.effectivePresentCredits ?? slip.presentDays ?? 0))} paid days)</span><b>${rupee(slip.dailyRate || slip.basic)}/day</b></div>`
+            : `<div><span>Basic salary</span><b>${rupee(slip.basic)}</b></div>`}
           <div><span>Allowances / Bonus</span><b>${rupee(slip.allowances)}</b></div>
           <div><span>Earned salary</span><b>${rupee(slip.earnedSalary)}</b></div>
           <div><span>Approved overtime (${escapeHtml(Number(slip.overtimeHours || 0).toFixed(2))} hr)</span><b>${rupee(slip.overtimePay)}</b></div>
-          <div><span>Unpaid leave deduction</span><b>${rupee(slip.unpaidLeaveDeduction)}</b></div>
+          ${slip.payType === "daily" ? "" : `<div><span>Unpaid leave deduction</span><b>${rupee(slip.unpaidLeaveDeduction)}</b></div>
           <div><span>Absent deduction</span><b>${rupee(slip.absentDeduction)}</b></div>
-          <div><span>Half-day deduction</span><b>${rupee(slip.halfDayDeduction || 0)}</b></div>
+          <div><span>Half-day deduction</span><b>${rupee(slip.halfDayDeduction || 0)}</b></div>`}
           <div><span>Advance deduction</span><b>${rupee(slip.advanceDeduction)}</b></div>
           <div><span>Other deductions</span><b>${rupee(slip.otherDeductions)}</b></div>
           <div class="slip-total"><span>Net payable</span><b>${rupee(slip.netPay)}</b></div>
@@ -3885,6 +3923,19 @@ function bindPageActions() {
   document.querySelector("#salary-slip-form")?.addEventListener("submit", saveSalarySlip);
   document.querySelector("#salary-slip-form [name='uid']")?.addEventListener("change", autoFillSalaryAdvance);
   document.querySelector("#salary-slip-form [name='month']")?.addEventListener("change", autoFillSalaryAdvance);
+  document.querySelector("#salary-slip-form [name='payType']")?.addEventListener("change", updateSalaryRateLabel);
+  document.querySelector("#jump-add-advance")?.addEventListener("click", () => {
+    const section = document.querySelector("#advance-section");
+    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelector("#advance-form [name='amount']")?.focus();
+  });
+  if (state.page === "salary" && state.quickAdvanceUid) {
+    state.quickAdvanceUid = "";
+    window.setTimeout(() => {
+      document.querySelector("#advance-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.querySelector("#advance-form [name='amount']")?.focus();
+    }, 80);
+  }
   document.querySelector("#advance-form")?.addEventListener("submit", saveAdvanceEntry);
   document.querySelectorAll("[data-delete-advance]").forEach((button) => button.addEventListener("click", () => deleteAdvanceEntry(button.dataset.deleteAdvance)));
   document.querySelectorAll("[data-print-salary]").forEach((button) => button.addEventListener("click", () => printSalarySlip(button.dataset.printSalary)));
@@ -3896,7 +3947,6 @@ function bindPageActions() {
   document.querySelector("#holiday-form")?.addEventListener("submit", addHoliday);
   document.querySelectorAll("[data-delete-holiday]").forEach((button) => button.addEventListener("click", () => deleteHoliday(button.dataset.deleteHoliday)));
   document.querySelector("#geofence-form")?.addEventListener("submit", saveGeofenceSettings);
-  document.querySelector("#selfie-settings-form")?.addEventListener("submit", saveSelfieSettings);
   document.querySelector("#capture-save-geofence")?.addEventListener("click", captureAndSaveGeofence);
   document.querySelector("#use-current-geofence")?.addEventListener("click", fillCurrentGeofence);
   document.querySelector("#voice-toggle")?.addEventListener("click", toggleVoiceAlerts);
@@ -4083,6 +4133,8 @@ async function saveEmployee(event) {
   updates.employeeId = updates.employeeId.trim();
   updates.department = updates.department.trim();
   updates.designation = updates.designation.trim();
+  updates.payType = updates.payType === "daily" ? "daily" : "monthly";
+  updates.payRate = Math.max(0, Number(updates.payRate || 0));
   if (!updates.shiftId || (updates.shiftId !== FACTORY_DEFAULT_SHIFT.id && !selectedShift(updates.shiftId))) {
     showToast("Please select a valid shift for this employee.", "error");
     return;
@@ -4113,6 +4165,8 @@ function editEmployee(uid) {
   for (const key of ["fullName", "email", "employeeId", "department", "designation", "role", "shiftId", "joiningDate"]) {
     form.elements[key].value = employee[key] || (key === "shiftId" ? FACTORY_DEFAULT_SHIFT.id : "");
   }
+  if (form.elements.payType) form.elements.payType.value = employee.payType === "daily" ? "daily" : "monthly";
+  if (form.elements.payRate) form.elements.payRate.value = Number(employee.payRate || 0) > 0 ? String(employee.payRate) : "";
   if (!form.elements.shiftId.value) form.elements.shiftId.value = FACTORY_DEFAULT_SHIFT.id;
   form.elements.email.readOnly = true;
   dialog.querySelector(".eyebrow").textContent = "EMPLOYEE DETAILS";
@@ -4744,6 +4798,14 @@ async function saveWorkingDays(event) {
   }
 }
 
+function updateSalaryRateLabel() {
+  const form = document.querySelector("#salary-slip-form");
+  const labelEl = document.querySelector("#salary-rate-label");
+  if (!form || !labelEl) return;
+  const isDaily = form.elements.payType?.value === "daily";
+  labelEl.textContent = translateText(isDaily ? "Daily wage rate (INR/day)" : "Monthly salary (INR)");
+}
+
 function autoFillSalaryAdvance() {
   const form = document.querySelector("#salary-slip-form");
   if (!form) return;
@@ -4754,6 +4816,12 @@ function autoFillSalaryAdvance() {
     form.elements.allowances.value = "0";
     form.elements.otherDeductions.value = "0";
     return;
+  }
+  const emp = state.employees.find((item) => item.id === uid);
+  if (emp) {
+    if (form.elements.payType) form.elements.payType.value = emp.payType === "daily" ? "daily" : "monthly";
+    if (Number(emp.payRate || 0) > 0) form.elements.basic.value = String(emp.payRate);
+    updateSalaryRateLabel();
   }
   const totals = advancesLedgerTotals(uid, month);
   form.elements.advanceDeduction.value = totals.advance > 0 ? totals.advance.toFixed(2) : "0";
@@ -4817,19 +4885,22 @@ async function deleteAdvanceEntry(advanceId) {
 function shareSalaryWhatsApp(slipId) {
   const slip = state.salarySlips.find((item) => item.id === slipId);
   if (!slip) return;
-  const text = `${brandLabel()} — Salary Slip (${slip.month})\nEmployee: ${slip.employeeName} (${slip.employeeId})\nWorking days: ${slip.workingDays} | Present: ${slip.presentDays} | Half days: ${slip.halfDays || 0} | Leave: ${(slip.paidLeaveDays || 0) + (slip.unpaidLeaveDays || 0)} | Absent: ${slip.absentDays}\nEarned: ${rupee(slip.earnedSalary)} | Overtime: ${rupee(slip.overtimePay)}\nAdvance deducted: ${rupee(slip.advanceDeduction)} | Other: ${rupee(slip.otherDeductions)}\nNet Payable: ${rupee(slip.netPay)}`;
+  const rateLine = slip.payType === "daily"
+    ? `Pay Type: Daily Wage (${rupee(slip.dailyRate || slip.basic)}/day × ${slip.effectivePresentCredits ?? slip.presentDays} days)`
+    : `Pay Type: Monthly Fixed (${rupee(slip.basic)})`;
+  const text = `${brandLabel()} — ${slip.payType === "daily" ? "Daily Wage Slip" : "Salary Slip"} (${slip.month})\nEmployee: ${slip.employeeName} (${slip.employeeId})\n${rateLine}\nWorking days: ${slip.workingDays} | Present: ${slip.presentDays} | Half days: ${slip.halfDays || 0} | Leave: ${(slip.paidLeaveDays || 0) + (slip.unpaidLeaveDays || 0)} | Absent: ${slip.absentDays}\nEarned: ${rupee(slip.earnedSalary)} | Overtime: ${rupee(slip.overtimePay)}\nAdvance deducted: ${rupee(slip.advanceDeduction)} | Other: ${rupee(slip.otherDeductions)}\nNet Payable: ${rupee(slip.netPay)}`;
   window.open(whatsAppUrl("", text), "_blank", "noopener,noreferrer");
 }
 
 function exportPayrollCsv() {
   if (!state.admin) return;
   const month = document.querySelector("#salary-slip-form [name='month']")?.value || todayKey().slice(0, 7);
-  const columns = ["month", "employeeId", "fullName", "department", "designation", "workingDays", "presentDays", "halfDays", "paidLeaveDays", "unpaidLeaveDays", "absentDays", "approvedOvertimeHours", "advanceTotal", "bonusTotal", "slipNetPay"];
+  const columns = ["month", "employeeId", "fullName", "department", "designation", "payType", "payRate", "workingDays", "presentDays", "halfDays", "paidLeaveDays", "unpaidLeaveDays", "absentDays", "approvedOvertimeHours", "advanceTotal", "bonusTotal", "slipNetPay"];
   const rows = state.employees.filter((emp) => emp.active).map((emp) => {
     const calc = salaryCalculation(emp, month, {}, state.monthAttendance, state.leaves);
     const ledger = advancesLedgerTotals(emp.id, month);
     const slip = state.salarySlips.find((s) => s.uid === emp.id && s.month === month);
-    return [month, emp.employeeId, emp.fullName, emp.department, emp.designation, calc.workingDays, calc.presentDays, calc.halfDays, calc.paidLeaveDays, calc.unpaidLeaveDays, calc.absentDays, calc.overtimeHours.toFixed(2), ledger.advance, ledger.bonus, slip ? slip.netPay.toFixed(2) : ""];
+    return [month, emp.employeeId, emp.fullName, emp.department, emp.designation, emp.payType === "daily" ? "daily" : "monthly", Number(emp.payRate || 0), calc.workingDays, calc.presentDays, calc.halfDays, calc.paidLeaveDays, calc.unpaidLeaveDays, calc.absentDays, calc.overtimeHours.toFixed(2), ledger.advance, ledger.bonus, slip ? slip.netPay.toFixed(2) : ""];
   });
   downloadCsv(columns, rows, `payroll-summary-${month}.csv`);
 }
@@ -5079,25 +5150,6 @@ function captureAndSaveGeofence() {
       setBusy(false);
     }
   })();
-}
-
-async function saveSelfieSettings(event) {
-  event.preventDefault();
-  if (!state.admin) return;
-  const form = event.currentTarget;
-  const requireSelfie = form.elements.requireSelfie.checked;
-  setBusy(true);
-  try {
-    await setDoc(doc(db, "settings", "factory"), { requireSelfie, updatedAt: serverTimestamp() }, { merge: true });
-    await audit("settings.selfie.updated", "settings", "factory", { requireSelfie });
-    state.settings = { ...state.settings, requireSelfie };
-    showToast("Selfie setting saved.");
-    renderWorkspace();
-  } catch (error) {
-    showToast(errorMessage(error), "error");
-  } finally {
-    setBusy(false);
-  }
 }
 
 function fillCurrentGeofence() {
@@ -5457,7 +5509,7 @@ async function checkIn() {
     state.effectiveShiftId = activeShiftId;
     shift = getDefaultFactoryShift();
     lastGeoCtx = geoCtx;
-    const { geofence, remoteApproved, strict, requireSelfie } = geoCtx;
+    const { geofence, remoteApproved, strict } = geoCtx;
     const locationResult = await getOptionalCheckinLocation();
     lastLoc = locationResult.location;
     if (strict && !remoteApproved) {
@@ -5468,13 +5520,6 @@ async function checkIn() {
       if (geo && !geo.inside) {
         throw new Error(`Your GPS shows ${geo.distanceMeters}m away from the saved factory pin (accuracy ±${geo.accuracyMeters}m, limit ${geo.radiusMeters}m). If you are at the factory, compare 'My pin' vs 'Factory pin' below — Admin may need to re-capture the factory pin on a phone outdoors or approve Remote Access.`);
       }
-    }
-    let checkInSelfie = "";
-    if (requireSelfie && !remoteApproved) {
-      checkInSelfie = await captureLiveSelfie({
-        employeeName: state.profile?.fullName || "",
-        language: state.language
-      });
     }
     const created = await runTransaction(db, async (transaction) => {
       const existing = await transaction.get(attendanceRef);
@@ -5490,7 +5535,6 @@ async function checkIn() {
         updatedAt: serverTimestamp()
       };
       if (remoteApproved) attendanceRecord.remoteOverride = true;
-      if (checkInSelfie) attendanceRecord.checkInSelfie = checkInSelfie;
       if (locationResult.location) {
         attendanceRecord.location = locationResult.location;
         attendanceRecord.locationCapturedAt = serverTimestamp();
@@ -5710,23 +5754,11 @@ window.addEventListener("online", () => {
 });
 
 document.addEventListener("click", (event) => {
-  const btn = event.target.closest?.("[data-view-selfie]");
-  if (!btn) return;
-  const id = btn.dataset.viewSelfie;
-  const allRecords = [...(state.attendance || []), ...(state.monthAttendance || []), ...(typeof reportRows !== "undefined" ? reportRows : [])];
-  const record = allRecords.find((item) => item.id === id && validSelfieUrl(item.checkInSelfie));
-  if (!record) return;
-  const person = state.employees.find((item) => item.id === record.uid) || (state.profile?.id === record.uid ? state.profile : null);
-  const geo = evaluateGeofence(record.location, state.settings?.geofence);
-  openSelfieViewer({
-    src: record.checkInSelfie,
-    employeeName: person?.fullName || record.employeeName || "Employee",
-    dateLabel: dateLabel(reportDate(record)),
-    timeLabel: timeLabel(record.checkIn),
-    status: attendanceStatus(record, person),
-    locationLabel: geo?.label || "",
-    language: state.language
-  });
+  const advBtn = event.target.closest?.("[data-quick-advance]");
+  if (!advBtn || !state.admin) return;
+  state.quickAdvanceUid = advBtn.dataset.quickAdvance;
+  state.page = "salary";
+  renderWorkspace();
 });
 
 document.addEventListener("visibilitychange", () => {
