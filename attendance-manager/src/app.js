@@ -85,7 +85,7 @@ const state = {
   voiceEnabled: localStorage.getItem("aone-voice-enabled") !== "false",
   roomFinish: "teal",
   roomCameraView: "suite",
-  authView: "login", authMessage: "", authSuccess: false, phoneNumber: "+91 ", phoneCode: "",
+  authView: "home", authMessage: "", authSuccess: false, phoneNumber: "+91 ", phoneCode: "",
   emailAddress: "", employeeProfileName: ""
 };
 document.documentElement.classList.toggle("theme-dark", state.theme === "dark");
@@ -847,6 +847,33 @@ const hindiTranslations = {
   "Quickly record cash advance / kharch, bonus, or deduction. Totals auto-fill in salary slips.": "नगद एडवांस / खर्चा, बोनस या कटौती तुरंत दर्ज करें। सैलरी स्लिप में अपने-आप जुड़ जाएगा।",
   "Supports both Fixed Monthly Salary and Daily Wage (per day / dihadi) employees. Advances & overtime auto-sync.": "फ़िक्स मासिक सैलरी और रोज़ / दिहाड़ी — दोनों तरह के कर्मचारियों की स्लिप बनाएँ। एडवांस और ओवरटाइम अपने-आप जुड़ते हैं।",
   "Advance recorded.": "एडवांस दर्ज हो गया।",
+  "Employee Login": "कर्मचारी लॉगिन",
+  "Admin Login": "एडमिन लॉगिन",
+  "Admin": "एडमिन",
+  "Login": "लॉगिन",
+  "Back to Website": "वेबसाइट पर वापस",
+  "Services": "सेवाएँ",
+  "Home Visit": "होम विज़िट",
+  "Factory": "फ़ैक्टरी",
+  "Contact": "संपर्क",
+  "CUSTOM FURNITURE & ON-SITE FITTING": "कस्टम फर्नीचर और घर पर फिटिंग",
+  "Modular kitchens built on-site, solid walnut beds, bedside tables, floor-to-ceiling almirahs & doorstep home visits — factory direct.": "कमरे पर जाकर मॉड्यूलर किचन, सॉलिड वॉलनट बेड, बेडसाइड टेबल, अलमारी और घर पर विज़िट सेवा — सीधे फ़ैक्टरी से।",
+  "Factory Direct": "सीधे फ़ैक्टरी से",
+  "On-Site Fitting": "साइट पर फिटिंग",
+  "Custom 3D Craft": "कस्टम 3D डिज़ाइन",
+  "Order on WhatsApp": "WhatsApp पर ऑर्डर करें",
+  "ADMIN PORTAL · RESTRICTED ACCESS": "एडमिन पोर्टल · सुरक्षित प्रवेश",
+  "EMPLOYEE PORTAL": "कर्मचारी पोर्टल",
+  "Sign in with your administrator credentials to manage staff, payroll & factory settings.": "कर्मचारी, सैलरी और फ़ैक्टरी सेटिंग्स मैनेज करने के लिए एडमिन लॉगिन करें।",
+  "Use Employee Login": "कर्मचारी लॉगिन खोलें",
+  "Use Admin Login": "एडमिन लॉगिन खोलें",
+  "SUPPORT & ORDERS": "सहायता और ऑर्डर",
+  "PORTAL ACCESS": "पोर्टल लॉगिन",
+  "FACTORY CONTACT": "फ़ैक्टरी संपर्क",
+  "This account does not have Administrator access. Please use Employee Login.": "इस खाते में एडमिन अनुमति नहीं है। कृपया कर्मचारी लॉगिन का उपयोग करें।",
+  "This Google account is not an Administrator account. Please use Employee Login.": "इस Google खाते में एडमिन अनुमति नहीं है। कृपया कर्मचारी लॉगिन का उपयोग करें।",
+  "Are you an employee?": "क्या आप कर्मचारी हैं?",
+  "Are you the administrator?": "क्या आप एडमिन हैं?",
   "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
   "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
   "Salary Slip": "सैलरी स्लिप",
@@ -930,6 +957,10 @@ function setLanguage(language) {
   const message = state.authMessage;
   if (state.user && appRoot.querySelector(".app-shell")) {
     renderWorkspace();
+  } else if (state.authView === "home") {
+    renderHome();
+  } else if (state.authView === "admin-login") {
+    renderAuth(message, "admin");
   } else if (state.authView === "employee-profile") {
     renderEmployeeProfileSetup(state.authMessage);
   } else if (state.authView === "password-reset") {
@@ -937,7 +968,7 @@ function setLanguage(language) {
   } else if (state.authView === "signup") {
     renderSignup(state.authMessage);
   } else {
-    renderAuth(message);
+    renderAuth(message, "employee");
   }
   const emailInput = document.querySelector('input[name="emailAddress"]');
   if (emailInput) emailInput.value = email;
@@ -1343,36 +1374,138 @@ function bindAuthModeTabs() {
   });
 }
 
-function renderAuth(message = "") {
-  state.authView = "login";
+function siteNavbar() {
+  return `<header class="site-nav">
+    <a class="site-brand" href="#top" data-go-home aria-label="Aone Sharma Furniture home">
+      <div class="brand-mark">${icons.building}</div>
+      <span>AONE <small>SHARMA FURNITURE</small></span>
+    </a>
+    <nav class="site-nav-links" aria-label="Website navigation">
+      <a href="#site-services">Services</a>
+      <a href="#site-home-visit">Home Visit</a>
+      <a href="#site-factory">Factory</a>
+      <a href="#site-contact">Contact</a>
+    </nav>
+    <div class="site-nav-actions">
+      ${languageButton("site-lang-btn")}
+      <button type="button" class="site-btn-emp" id="nav-employee-login"><span>Employee</span><span class="nav-login-word">&nbsp;Login</span></button>
+      <button type="button" class="site-btn-admin" id="nav-admin-login">${icons.shield}<span>Admin</span><span class="nav-login-word">&nbsp;Login</span></button>
+    </div>
+  </header>`;
+}
+
+function renderHome() {
+  state.authView = "home";
+  state.authMessage = "";
+  state.authSuccess = false;
+  const waHref = whatsAppUrl(activeWhatsAppNumber(), "Hello Aone Sharma Furniture, I would like a quote for custom furniture / home visit.");
+  appRoot.innerHTML = `
+    <div class="public-site" id="top">
+      ${siteNavbar()}
+      <section class="site-hero" id="site-services">
+        ${authStageBackdrop()}
+        <div class="site-hero-copy">
+          <div class="eyebrow">CUSTOM FURNITURE &amp; ON-SITE FITTING</div>
+          <h1 class="site-hero-title">Aone Sharma<br><span>Furniture</span></h1>
+          <p class="site-hero-lead">Modular kitchens built on-site, solid walnut beds, bedside tables, floor-to-ceiling almirahs &amp; doorstep home visits — factory direct.</p>
+          <div class="site-hero-stats">
+            <span class="hero-stat-chip"><i></i>Factory Direct</span>
+            <span class="hero-stat-chip"><i></i>On-Site Fitting</span>
+            <span class="hero-stat-chip"><i></i>Custom 3D Craft</span>
+          </div>
+          <div class="site-hero-ctas">
+            <a class="button primary" href="#site-home-visit">Book a Free Home Visit</a>
+            <a class="button outline" href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer">Order on WhatsApp</a>
+          </div>
+        </div>
+        <div class="auth-aside site-hero-stage">
+          <div class="aside-label">AONE SHARMA FURNITURE · TEAM PORTAL</div>
+          <div class="showroom-float-badge" aria-hidden="true">
+            <span class="float-badge-dot"></span>
+            <div><b>3D ROOM STUDIO</b><small>Kitchen · Bed · Almirah</small></div>
+          </div>
+          <p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p>
+          <span>ATTENDANCE MANAGEMENT · 01</span>
+        </div>
+      </section>
+      <div id="site-factory">
+        ${factoryShowcaseSection(false).replace('class="home-visit-banner"', 'id="site-home-visit" class="home-visit-banner"')}
+      </div>
+      <footer class="site-footer" id="site-contact">
+        <div class="site-footer-grid">
+          <div class="site-footer-brand">
+            <div class="site-brand">
+              <div class="brand-mark">${icons.building}</div>
+              <span>AONE <small>SHARMA FURNITURE</small></span>
+            </div>
+            <p>© ${new Date().getFullYear()} Aone Sharma Furniture</p>
+          </div>
+          <div class="site-footer-col">
+            <small>FACTORY CONTACT</small>
+            <a href="tel:${escapeHtml(DEFAULT_DISPLAY_PHONE.replace(/\s+/g, ""))}">${escapeHtml(activeDisplayPhone())}</a>
+          </div>
+          <div class="site-footer-col">
+            <small>SUPPORT &amp; ORDERS</small>
+            <a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer">WhatsApp · +91 70500 07624</a>
+          </div>
+          <div class="site-footer-col site-footer-portals">
+            <small>PORTAL ACCESS</small>
+            <div class="site-footer-btns">
+              <button type="button" class="site-btn-emp" id="footer-employee-login">Employee Login</button>
+              <button type="button" class="site-btn-admin" id="footer-admin-login">${icons.shield}<span>Admin Login</span></button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>`;
+  localize(appRoot);
+  bindLanguageButton();
+  document.querySelector("#nav-employee-login")?.addEventListener("click", () => renderAuth("", "employee"));
+  document.querySelector("#nav-admin-login")?.addEventListener("click", () => renderAuth("", "admin"));
+  document.querySelector("#footer-employee-login")?.addEventListener("click", () => renderAuth("", "employee"));
+  document.querySelector("#footer-admin-login")?.addEventListener("click", () => renderAuth("", "admin"));
+  document.querySelectorAll("[data-go-home]").forEach((el) => el.addEventListener("click", (e) => {
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }));
+  enhanceAuth3d();
+  window.scrollTo?.(0, 0);
+}
+
+function renderAuth(message = "", portal = "employee") {
+  const isAdminPortal = portal === "admin";
+  state.authView = isAdminPortal ? "admin-login" : "login";
   state.authMessage = message;
   state.authSuccess = false;
   appRoot.innerHTML = `
     ${languageButton("auth-language")}
-    <section class="auth-shell">
+    <section class="auth-shell ${isAdminPortal ? "is-admin-portal" : "is-employee-portal"}">
       ${authStageBackdrop()}
       <div class="auth-brand">
+        <button type="button" class="back-btn auth-back-home" id="back-to-home">${icons.arrowLeft}<span>Back to Website</span></button>
         <div class="brand-mark">${icons.building}</div>
         <span>AONE <small>SHARMA FURNITURE</small></span>
       </div>
       <div class="auth-card-wrap">
-        <div class="auth-card auth-card-3d">
+        <div class="auth-card auth-card-3d ${isAdminPortal ? "admin-portal-card" : ""}">
           ${authCardCrest()}
-          ${authModeTabs("login")}
-          <div class="eyebrow">FURNITURE CRAFT · TEAM ATTENDANCE</div>
-          <h1 class="brand-headline">Aone Sharma<br><span>Furniture</span></h1>
-          <p class="auth-subtitle">Sign in to securely access your attendance workspace.</p>
+          ${isAdminPortal ? `<div class="portal-badge-admin">${icons.shield}<span>ADMIN PORTAL · RESTRICTED ACCESS</span></div>` : authModeTabs("login")}
+          <div class="eyebrow">${isAdminPortal ? "ADMIN LOGIN" : "EMPLOYEE PORTAL"}</div>
+          <h1 class="brand-headline">${isAdminPortal ? `Admin Login` : `Aone Sharma<br><span>Furniture</span>`}</h1>
+          <p class="auth-subtitle">${isAdminPortal ? "Sign in with your administrator credentials to manage staff, payroll & factory settings." : "Sign in to securely access your attendance workspace."}</p>
           ${!isFirebaseConfigured ? `<div class="notice error"><strong>Firebase setup required.</strong><br>Verify the public Firebase web app settings in <code>firebase-config-public.js</code> before signing in.</div>` : ""}
           ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ""}
           <form id="login-form" class="stack-form">
             <label>Gmail address<input name="email" type="email" autocomplete="username" placeholder="you@gmail.com" value="${escapeHtml(state.emailAddress)}" required></label>
             <label>Password<span class="password-field"><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required><button class="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button></span></label>
-            <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}><span>Sign in</span>${icons.arrowRight}</button>
+            <button class="button primary wide" type="submit" ${!isFirebaseConfigured ? "disabled" : ""}><span>${isAdminPortal ? "Admin Login" : "Sign in"}</span>${icons.arrowRight}</button>
           </form>
           <p class="auth-foot auth-reset-link"><button id="forgot-password" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Forgot password?</button></p>
           <div class="auth-divider"><span>OR</span></div>
           ${googleSignInButton()}
-          <p class="auth-foot">New employee? <button id="show-signup" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Create your employee account</button></p>
+          ${isAdminPortal
+            ? `<p class="auth-foot">Are you an employee? <button id="switch-to-employee" class="text-button" type="button">Use Employee Login</button></p>`
+            : `<p class="auth-foot">New employee? <button id="show-signup" class="text-button" type="button" ${!isFirebaseConfigured ? "disabled" : ""}>Create your employee account</button></p><p class="auth-foot">Are you the administrator? <button id="switch-to-admin" class="text-button" type="button">Use Admin Login</button></p>`}
           ${authTrustRow()}
           <div class="security-caption">${icons.shield}<span>Protected by Firebase Authentication and Firestore security rules</span></div>
         </div>
@@ -1386,17 +1519,20 @@ function renderAuth(message = "") {
         <p>Crafted with care.<br>Built by our people.<br><b>Every shift matters.</b></p>
         <span>ATTENDANCE MANAGEMENT · 01</span>
       </div>
-    </section>
-    ${factoryShowcaseSection(false)}`;
+    </section>`;
   localize(appRoot);
   bindLanguageButton();
   bindPasswordVisibility();
   bindAuthModeTabs();
+  document.querySelector("#back-to-home")?.addEventListener("click", () => renderHome());
   document.querySelector("#login-form")?.addEventListener("submit", loginWithPassword);
   document.querySelector("#forgot-password")?.addEventListener("click", () => renderPasswordReset());
   document.querySelector("#google-login")?.addEventListener("click", loginWithGoogle);
   document.querySelector("#show-signup")?.addEventListener("click", () => renderSignup());
+  document.querySelector("#switch-to-admin")?.addEventListener("click", () => renderAuth("", "admin"));
+  document.querySelector("#switch-to-employee")?.addEventListener("click", () => renderAuth("", "employee"));
   enhanceAuth3d();
+  window.scrollTo?.(0, 0);
 }
 
 function renderPasswordReset(message = "", success = false) {
@@ -1543,6 +1679,7 @@ function bindPasswordVisibility() {
 async function loginWithPassword(event) {
   event.preventDefault();
   if (!isFirebaseConfigured || state.authFlow) return;
+  const portal = state.authView === "admin-login" ? "admin" : "employee";
   const values = new FormData(event.currentTarget);
   const email = emailKey(values.get("email"));
   state.emailAddress = email;
@@ -1550,6 +1687,14 @@ async function loginWithPassword(event) {
   setBusy(true);
   try {
     const credentials = await signInWithEmailAndPassword(auth, email, values.get("password"));
+    if (portal === "admin") {
+      const token = await credentials.user.getIdTokenResult(true);
+      if (token.claims.isAdmin !== true) {
+        await signOut(auth).catch(() => {});
+        renderAuth("This account does not have Administrator access. Please use Employee Login.", "admin");
+        return;
+      }
+    }
     state.user = credentials.user;
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
     localize(appRoot);
@@ -1572,7 +1717,7 @@ async function loginWithPassword(event) {
         message += ` Sign-out also failed: ${errorMessage(signOutError)}`;
       }
     }
-    renderAuth(message);
+    renderAuth(message, portal);
   } finally {
     state.authFlow = false;
     setBusy(false);
@@ -1581,6 +1726,7 @@ async function loginWithPassword(event) {
 
 async function loginWithGoogle() {
   if (!isFirebaseConfigured || state.authFlow) return;
+  const portal = state.authView === "admin-login" ? "admin" : "employee";
   state.authFlow = true;
   setBusy(true);
   let googleAccountSignedIn = false;
@@ -1588,12 +1734,20 @@ async function loginWithGoogle() {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     const credentials = await signInWithPopup(auth, provider);
+    if (portal === "admin") {
+      const token = await credentials.user.getIdTokenResult(true);
+      if (token.claims.isAdmin !== true) {
+        await signOut(auth).catch(() => {});
+        renderAuth("This Google account is not an Administrator account. Please use Employee Login.", "admin");
+        return;
+      }
+    }
     googleAccountSignedIn = true;
     state.user = credentials.user;
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
     localize(appRoot);
     try {
-      await completeVerifiedSignIn(credentials.user, { allowEmployeeSetup: true });
+      await completeVerifiedSignIn(credentials.user, { allowEmployeeSetup: portal !== "admin" });
     } catch (error) {
       if (isOfflineError(error)) renderOfflineWorkspace(error);
       else renderWorkspaceLoadError(error);
@@ -1616,7 +1770,7 @@ async function loginWithGoogle() {
       }
     }
     if (state.authView === "signup") renderSignup(message);
-    else renderAuth(message);
+    else renderAuth(message, portal);
   } finally {
     state.authFlow = false;
     setBusy(false);
@@ -5733,7 +5887,7 @@ if (isFirebaseConfigured) {
       state.notifications = [];
       state.liveNotifications = [];
       state.notificationPushEnabled = false;
-      renderAuth();
+      renderHome();
       return;
     }
     appRoot.innerHTML = `<div class="boot"><span class="spinner"></span><p>Loading your secure workspace…</p></div>`;
@@ -5767,4 +5921,4 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-if (!isFirebaseConfigured) renderAuth();
+if (!isFirebaseConfigured) renderHome();
