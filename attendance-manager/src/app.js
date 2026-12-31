@@ -112,7 +112,7 @@ const activeFactoryMapUrl = () => {
   const addr = String(state.settings?.company?.address || globalThis.aoneFactoryAddress || "Aone Sharma Furniture Factory").trim();
   return `https://maps.google.com/?q=${encodeURIComponent(addr)}`;
 };
-const activeFactoryHours = () => String(globalThis.aoneFactoryHours || "Mon – Sat · 9:00 AM – 7:00 PM (Sun Closed)");
+const activeFactoryHours = () => String(globalThis.aoneFactoryHours || "Open All Days (Mon – Sun) · 9:00 AM – 9:00 PM");
 
 const validPhotoUrl = (url = "") => {
   const s = String(url || "").trim();
@@ -897,7 +897,7 @@ const hindiTranslations = {
   "FACTORY LOCATION": "फ़ैक्टरी लोकेशन",
   "Open in Google Maps": "Google Maps में खोलें",
   "WORKING HOURS": "कार्य समय",
-  "Mon – Sat · 9:00 AM – 7:00 PM (Sun Closed)": "सोम – शनि · सुबह 9:00 – शाम 7:00 (रविवार बंद)",
+  "Open All Days (Mon – Sun) · 9:00 AM – 9:00 PM": "सभी दिन खुला (सोम – रवि) · सुबह 9:00 – रात 9:00",
   "Modular Kitchen · Beds · Bedside Tables · Almirah · Home Visit Service": "मॉड्यूलर किचन · बेड · बेडसाइड टेबल · अलमारी · होम विज़िट सेवा",
   "Factory Location": "फ़ैक्टरी लोकेशन",
   "View location": "लोकेशन देखें",
@@ -2174,8 +2174,8 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
       }
     }
     if (!settings.exists()) {
-      state.settings = { workingDays: [1, 2, 3, 4, 5, 6] };
-      await setDoc(doc(db, "settings", "factory"), { workingDays: [1, 2, 3, 4, 5, 6], updatedAt: serverTimestamp() }, { merge: true });
+      state.settings = { workingDays: [0, 1, 2, 3, 4, 5, 6] };
+      await setDoc(doc(db, "settings", "factory"), { workingDays: [0, 1, 2, 3, 4, 5, 6], updatedAt: serverTimestamp() }, { merge: true });
     } else {
       state.settings = { ...settings.data(), attendanceMode: "standard", station: null };
       if (settings.data().attendanceMode === "qr" || settings.data().station) {
@@ -2302,7 +2302,7 @@ async function loadWorkspace({ createEmployeeProfile = false } = {}) {
     }
     state.settings = settings.exists()
       ? { ...settings.data(), attendanceMode: "standard", station: null }
-      : { workingDays: [1, 2, 3, 4, 5, 6] };
+      : { workingDays: [0, 1, 2, 3, 4, 5, 6] };
   }
   state.notificationPermission = "Notification" in window ? Notification.permission : "unsupported";
   const pushTokens = await getDocs(collection(db, "users", state.user.uid, "pushTokens"));
@@ -2953,7 +2953,7 @@ function monthDayKeys(month) {
 
 function monthlyAttendanceSummary(records, leaves, month, employee) {
   const today = todayKey();
-  const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
+  const workingDays = state.settings?.workingDays || [0, 1, 2, 3, 4, 5, 6];
   const holidays = getHolidayMap(state.settings);
   let leaveDays = 0;
   for (const leave of leaves) {
@@ -2979,7 +2979,7 @@ function attendanceCalendar(month, records, employee, leaves) {
   const days = monthDayKeys(month);
   const firstWeekday = new Date(`${days[0]}T12:00:00+05:30`).getUTCDay();
   const today = todayKey();
-  const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
+  const workingDays = state.settings?.workingDays || [0, 1, 2, 3, 4, 5, 6];
   const holidays = getHolidayMap(state.settings);
   const cells = Array.from({ length: firstWeekday }, () => `<span class="calendar-day calendar-empty" aria-hidden="true"></span>`);
   for (const date of days) {
@@ -3630,7 +3630,7 @@ async function installAttendanceApp() {
 
 function settingsPage() {
   if (!state.admin) return "";
-  const workingDays = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
+  const workingDays = state.settings?.workingDays || [0, 1, 2, 3, 4, 5, 6];
   const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const holidays = Array.isArray(state.settings?.holidays) ? [...state.settings.holidays].sort((a, b) => a.date.localeCompare(b.date)) : [];
   const company = state.settings?.company || {};
@@ -3697,7 +3697,7 @@ function attendancePage() {
 }
 
 function salaryCalculation(employee, month, inputs = {}, records = state.monthAttendance, leaves = state.leaves) {
-  const workingDaysConfig = state.settings?.workingDays || [1, 2, 3, 4, 5, 6];
+  const workingDaysConfig = state.settings?.workingDays || [0, 1, 2, 3, 4, 5, 6];
   const holidays = getHolidayMap(state.settings);
   const today = todayKey();
   const monthDates = monthDayKeys(month);

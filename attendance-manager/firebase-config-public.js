@@ -12,4 +12,4 @@ globalThis.aoneFactoryWhatsApp = "917050007624";
 // Public factory display info shown in the website footer (never place secrets here).
 globalThis.aoneFactoryAddress = "";
 globalThis.aoneFactoryMapUrl = "";
-globalThis.aoneFactoryHours = "Mon – Sat · 9:00 AM – 7:00 PM (Sun Closed)";
+globalThis.aoneFactoryHours = "Open All Days (Mon – Sun) · 9:00 AM – 9:00 PM";
