@@ -9,3 +9,7 @@ globalThis.aoneFirebaseConfig = {
 globalThis.aoneFirebaseVapidKey = "";
 // Public WhatsApp support & custom quote number with country code (digits only).
 globalThis.aoneFactoryWhatsApp = "917050007624";
+// Public factory display info shown in the website footer (never place secrets here).
+globalThis.aoneFactoryAddress = "";
+globalThis.aoneFactoryMapUrl = "";
+globalThis.aoneFactoryHours = "Mon – Sat · 9:00 AM – 7:00 PM (Sun Closed)";

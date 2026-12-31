@@ -93,6 +93,26 @@ const DEFAULT_DISPLAY_PHONE = "+91 85272 60291";
 const activeDisplayPhone = () => state.settings?.company?.phone || DEFAULT_DISPLAY_PHONE;
 const DEFAULT_WHATSAPP_NUMBER = "917050007624";
 const activeWhatsAppNumber = () => state.settings?.company?.whatsapp || globalThis.aoneFactoryWhatsApp || DEFAULT_WHATSAPP_NUMBER;
+const activeFactoryAddress = () => {
+  const saved = String(state.settings?.company?.address || "").trim();
+  if (saved) return saved;
+  const pub = String(globalThis.aoneFactoryAddress || "").trim();
+  if (pub) return pub;
+  return state.language === "hi"
+    ? "एवन शर्मा फर्नीचर फ़ैक्टरी (Google Maps में लोकेशन खोलें)"
+    : "Aone Sharma Furniture Factory (Tap to view on Google Maps)";
+};
+const activeFactoryMapUrl = () => {
+  const geo = state.settings?.geofence;
+  if (geo && Number.isFinite(Number(geo.latitude)) && Number.isFinite(Number(geo.longitude)) && geo.latitude != null && geo.longitude != null) {
+    return `https://maps.google.com/?q=${Number(geo.latitude)},${Number(geo.longitude)}`;
+  }
+  const pubUrl = String(globalThis.aoneFactoryMapUrl || "").trim();
+  if (/^https:\/\//i.test(pubUrl)) return pubUrl;
+  const addr = String(state.settings?.company?.address || globalThis.aoneFactoryAddress || "Aone Sharma Furniture Factory").trim();
+  return `https://maps.google.com/?q=${encodeURIComponent(addr)}`;
+};
+const activeFactoryHours = () => String(globalThis.aoneFactoryHours || "Mon – Sat · 9:00 AM – 7:00 PM (Sun Closed)");
 
 const validPhotoUrl = (url = "") => {
   const s = String(url || "").trim();
@@ -874,6 +894,13 @@ const hindiTranslations = {
   "This Google account is not an Administrator account. Please use Employee Login.": "इस Google खाते में एडमिन अनुमति नहीं है। कृपया कर्मचारी लॉगिन का उपयोग करें।",
   "Are you an employee?": "क्या आप कर्मचारी हैं?",
   "Are you the administrator?": "क्या आप एडमिन हैं?",
+  "FACTORY LOCATION": "फ़ैक्टरी लोकेशन",
+  "Open in Google Maps": "Google Maps में खोलें",
+  "WORKING HOURS": "कार्य समय",
+  "Mon – Sat · 9:00 AM – 7:00 PM (Sun Closed)": "सोम – शनि · सुबह 9:00 – शाम 7:00 (रविवार बंद)",
+  "Modular Kitchen · Beds · Bedside Tables · Almirah · Home Visit Service": "मॉड्यूलर किचन · बेड · बेडसाइड टेबल · अलमारी · होम विज़िट सेवा",
+  "Factory Location": "फ़ैक्टरी लोकेशन",
+  "View location": "लोकेशन देखें",
   "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
   "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
   "Salary Slip": "सैलरी स्लिप",
@@ -1438,14 +1465,26 @@ function renderHome() {
               <div class="brand-mark">${icons.building}</div>
               <span>AONE <small>SHARMA FURNITURE</small></span>
             </div>
-            <p>© ${new Date().getFullYear()} Aone Sharma Furniture</p>
+            <p class="site-footer-tagline">Modular Kitchen · Beds · Bedside Tables · Almirah · Home Visit Service</p>
+            <div class="site-footer-hours">
+              <small>WORKING HOURS</small>
+              <span>${escapeHtml(activeFactoryHours())}</span>
+            </div>
+          </div>
+          <div class="site-footer-col">
+            <small>FACTORY LOCATION</small>
+            <a class="site-footer-location" href="${escapeHtml(activeFactoryMapUrl())}" target="_blank" rel="noopener noreferrer">
+              <span class="loc-pin-ico" aria-hidden="true">${icons.target}</span>
+              <span>
+                <b>${escapeHtml(activeFactoryAddress())}</b>
+                <em>Open in Google Maps ${icons.arrowRight}</em>
+              </span>
+            </a>
           </div>
           <div class="site-footer-col">
             <small>FACTORY CONTACT</small>
             <a href="tel:${escapeHtml(DEFAULT_DISPLAY_PHONE.replace(/\s+/g, ""))}">${escapeHtml(activeDisplayPhone())}</a>
-          </div>
-          <div class="site-footer-col">
-            <small>SUPPORT &amp; ORDERS</small>
+            <small class="footer-sub-label">SUPPORT &amp; ORDERS</small>
             <a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer">WhatsApp · +91 70500 07624</a>
           </div>
           <div class="site-footer-col site-footer-portals">
@@ -1455,6 +1494,10 @@ function renderHome() {
               <button type="button" class="site-btn-admin" id="footer-admin-login">${icons.shield}<span>Admin Login</span></button>
             </div>
           </div>
+        </div>
+        <div class="site-footer-bottom">
+          <span>© ${new Date().getFullYear()} Aone Sharma Furniture</span>
+          <a href="${escapeHtml(activeFactoryMapUrl())}" target="_blank" rel="noopener noreferrer">Factory Location · Open in Google Maps</a>
         </div>
       </footer>
     </div>`;
@@ -2812,7 +2855,7 @@ function renderWorkspace() {
           <div class="topbar-right">${languageButton()}<button id="theme-toggle" class="button outline theme-toggle" type="button">${state.theme === "dark" ? "Light mode" : "Dark mode"}</button><button id="install-app" class="button outline install-shortcut">${isStandaloneApp() ? "App installed" : "Install app"}</button><span class="live-indicator"><i></i> System operational</span><span class="top-divider"></span><div class="user-chip">${avatarMarkup(profile.fullName, state.admin ? currentAdminPhotoUrl() : (state.profile?.photoURL || state.user?.photoURL || ""))}<div><b>${escapeHtml(profile.fullName)}</b><small>${state.admin ? "Administrator" : state.manager ? "Department manager" : escapeHtml(profile.designation || "Employee")}</small></div><span class="chevron" aria-hidden="true">${icons.chevronDown}</span></div></div>
         </header>
         <main class="page-content">${pageMarkup()}</main>
-        <footer class="page-footer"><span>© ${new Date().getFullYear()} Aone Sharma Furniture · ${escapeHtml(activeDisplayPhone())}</span><span>Built for safer, simpler shift management</span></footer>
+        <footer class="page-footer"><span>© ${new Date().getFullYear()} Aone Sharma Furniture · ${escapeHtml(activeDisplayPhone())}</span><a class="footer-loc-link" href="${escapeHtml(activeFactoryMapUrl())}" target="_blank" rel="noopener noreferrer">${icons.target}<span>${escapeHtml(activeFactoryAddress())}</span></a></footer>
       </section>
       <div class="sidebar-scrim" id="sidebar-scrim"></div>
     </div>`;
