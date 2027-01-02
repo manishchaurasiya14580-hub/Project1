@@ -1215,7 +1215,7 @@ const attendanceStatus = (record, employee) => {
   const shift = selectedShift(record.shiftId) || employeeShift(employee);
   if (record.checkOut) {
     const halfDayMs = Number(shift?.halfDayHours || FACTORY_DEFAULT_SHIFT.halfDayHours) * 60 * 60 * 1000;
-    if (record.checkOut.toDate() - record.checkIn.toDate() < halfDayMs) return "Half day";
+    if (record.checkOut.toDate() - record.checkIn.toDate() <= halfDayMs) return "Half day";
     return isLate(record, employee) ? "Late" : "Complete";
   }
   return isLate(record, employee) ? "Late" : "Present";
@@ -3714,7 +3714,7 @@ function settingsPage() {
       ${(() => {
         const primaryShift = getDefaultFactoryShift();
         const legacyShifts = state.shifts.filter((shift) => shift.id !== FACTORY_DEFAULT_SHIFT.id);
-        return `<div class="shift-list"><div class="shift-row"><span class="shift-symbol">${icons.clock}</span><div><b>${escapeHtml(primaryShift.name)}</b><small>${escapeHtml(shiftTimeLabel(primaryShift.startTime))} – ${escapeHtml(shiftTimeLabel(primaryShift.endTime))} · ${Number(primaryShift.graceMinutes)} min grace · Half-day &lt; ${Number(primaryShift.halfDayHours)} hr</small></div><span class="badge present">ACTIVE FOR ALL STAFF</span><span class="deadline-label">Absence after ${Number(primaryShift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(primaryShift.id)}">Edit</button></div></div>${legacyShifts.length ? `<p class="form-help">Legacy shift records kept for past attendance history only: ${legacyShifts.map((s) => escapeHtml(s.name)).join(", ")}.</p>` : ""}`;
+        return `<div class="shift-list"><div class="shift-row"><span class="shift-symbol">${icons.clock}</span><div><b>${escapeHtml(primaryShift.name)}</b><small>${escapeHtml(shiftTimeLabel(primaryShift.startTime))} – ${escapeHtml(shiftTimeLabel(primaryShift.endTime))} · ${Number(primaryShift.graceMinutes)} min grace · Half-day &le; ${Number(primaryShift.halfDayHours)} hr</small></div><span class="badge present">ACTIVE FOR ALL STAFF</span><span class="deadline-label">Absence after ${Number(primaryShift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(primaryShift.id)}">Edit</button></div></div>${legacyShifts.length ? `<p class="form-help">Legacy shift records kept for past attendance history only: ${legacyShifts.map((s) => escapeHtml(s.name)).join(", ")}.</p>` : ""}`;
       })()}
       <div id="shift-dialog-root"></div></section>
     <section class="panel settings-section"><div class="panel-heading"><div><h2>Administrative audit log</h2><p>Recent configuration and employee-management actions.</p></div></div>${state.auditLogs.length ? `<div class="table-wrap"><table><thead><tr><th>TIME</th><th>ADMINISTRATOR UID</th><th>ACTION</th><th>RECORD</th></tr></thead><tbody>${state.auditLogs.map((entry) => `<tr><td>${entry.createdAt?.toDate ? entry.createdAt.toDate().toLocaleString() : "Just now"}</td><td>${escapeHtml(entry.actorUid)}</td><td>${escapeHtml(entry.action)}</td><td>${escapeHtml(entry.targetType)} · ${escapeHtml(entry.targetId)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("No administrative activity", "Important actions will be recorded here.", icons.clock)}</section>`;
