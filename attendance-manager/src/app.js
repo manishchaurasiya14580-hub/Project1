@@ -1090,7 +1090,34 @@ function toggleTheme() {
   if (state.user && appRoot.querySelector(".app-shell")) renderWorkspace();
   else enhanceAuth3d();
 }
-const dateLabel = (date) => date ? new Intl.DateTimeFormat(state.language === "hi" ? "hi-IN" : undefined, { dateStyle: "medium" }).format(new Date(`${date}T12:00:00`)) : "—";
+const formatDateDDMMYY = (value) => {
+  if (!value) return "—";
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const ymd = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (ymd) return `${ymd[3]}/${ymd[2]}/${ymd[1].slice(2)}`;
+    const ym = trimmed.match(/^(\d{4})-(\d{2})$/);
+    if (ym) return `${ym[2]}/${ym[1].slice(2)}`;
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) return formatDateDDMMYY(parsed);
+    return trimmed;
+  }
+  const d = value?.toDate ? value.toDate() : (value instanceof Date ? value : null);
+  if (!d || Number.isNaN(d.getTime())) return "—";
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "2-digit"
+  }).formatToParts(d).map((p) => [p.type, p.value]));
+  return `${parts.day}/${parts.month}/${parts.year}`;
+};
+const dateLabel = (date) => formatDateDDMMYY(date);
+const dateTimeLabel = (value) => {
+  const d = value?.toDate ? value.toDate() : (value instanceof Date ? value : null);
+  if (!d || Number.isNaN(d.getTime())) return "—";
+  const timeStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true
+  }).format(d);
+  return `${formatDateDDMMYY(d)}, ${timeStr}`;
+};
 const attendanceDate = (record) => record?.workDate || (record?.checkIn?.toDate ? todayKey(record.checkIn.toDate()) : "");
 const attendanceId = (uid, date = new Date()) => {
   const localDate = factoryLocalTime(date).date;
@@ -2583,7 +2610,7 @@ function subscribeBroadcastAndPayrollUpdates() {
           slipStamps.set(slip.id, stamp);
           addLocalNotification(
             `slip-${slip.id}-${stamp}`,
-            `Salary slip ${change.type === "added" ? "generated" : "updated"} (${slip.month || ""})`,
+            `Salary slip ${change.type === "added" ? "generated" : "updated"} (${slip.month ? dateLabel(slip.month) : ""})`,
             `Net payable: ${rupee(slip.netPay)}. Open Salary slips to view or print.`
           );
         }
@@ -2608,7 +2635,7 @@ function subscribeBroadcastAndPayrollUpdates() {
           addLocalNotification(
             `adv-${entry.id}`,
             `${label} recorded`,
-            `${rupee(entry.amount)} for ${entry.month || entry.date || ""}${entry.note ? ` · ${entry.note}` : ""}`
+            `${rupee(entry.amount)} for ${entry.date ? dateLabel(entry.date) : (entry.month ? dateLabel(entry.month) : "")}${entry.note ? ` · ${entry.note}` : ""}`
           );
         }
       }
@@ -2684,13 +2711,13 @@ function subscribeLeaveUpdates() {
         addLocalNotification(
           `leave-${request.id}-submitted`,
           "New leave request",
-          `${request.employeeName} submitted a request for ${request.startDate} to ${request.endDate}.`
+          `${request.employeeName} submitted a request for ${dateLabel(request.startDate)} to ${dateLabel(request.endDate)}.`
         );
       } else if (!canReviewTeam() && change.type === "modified" && priorStatus === "pending" && ["approved", "rejected"].includes(request.status)) {
         addLocalNotification(
           `leave-${request.id}-${request.status}`,
           `Leave request ${request.status}`,
-          `Your request for ${request.startDate} to ${request.endDate} was ${request.status}.`
+          `Your request for ${dateLabel(request.startDate)} to ${dateLabel(request.endDate)} was ${request.status}.`
         );
       }
     }
@@ -3098,9 +3125,7 @@ function adminOverview() {
     if (record.checkOut?.toDate) events.push({ employee, action: "Checked out", at: record.checkOut.toDate(), status: "" });
     return events;
   }).sort((left, right) => right.at - left.at).slice(0, 6);
-  const nowLabel = new Intl.DateTimeFormat("en-IN", {
-    day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata"
-  }).format(new Date()).replace(/\b(am|pm)\b/gi, (period) => period.toUpperCase());
+  const nowLabel = dateTimeLabel(new Date());
   const cards = [
     ["Employees", activeEmployees.length, icons.people],
     ["Present Today", present, icons.check],
@@ -3311,12 +3336,12 @@ function employeeDirectory(employees) {
 function announcementPreview() {
   const recent = state.announcements.slice(0, 3);
   if (!recent.length) return "";
-  return `<section class="panel announcement-preview"><div class="panel-heading"><div><h2>Factory announcements</h2><p>Updates from your team</p></div><button class="link-button" data-goto="announcements"><span>View all</span>${icons.arrowRight}</button></div>${recent.map((item) => `<article class="announcement-item"><b>${escapeHtml(item.title)}</b><p>${escapeHtml(item.body)}</p><small>${item.createdAt?.toDate ? escapeHtml(item.createdAt.toDate().toLocaleString()) : "Recently posted"}</small></article>`).join("")}</section>`;
+  return `<section class="panel announcement-preview"><div class="panel-heading"><div><h2>Factory announcements</h2><p>Updates from your team</p></div><button class="link-button" data-goto="announcements"><span>View all</span>${icons.arrowRight}</button></div>${recent.map((item) => `<article class="announcement-item"><b>${escapeHtml(item.title)}</b><p>${escapeHtml(item.body)}</p><small>${item.createdAt?.toDate ? escapeHtml(dateTimeLabel(item.createdAt)) : "Recently posted"}</small></article>`).join("")}</section>`;
 }
 
 function announcementsPage() {
   const items = state.announcements.length
-    ? `<div class="announcement-list">${state.announcements.map((item) => `<article class="announcement-item"><div class="announcement-heading"><div><h2>${escapeHtml(item.title)}</h2><small>${item.createdAt?.toDate ? escapeHtml(item.createdAt.toDate().toLocaleString()) : "Recently posted"}</small></div>${state.admin ? `<button class="row-action" data-delete-announcement="${escapeHtml(item.id)}">Delete</button>` : ""}</div><p>${escapeHtml(item.body)}</p></article>`).join("")}</div>`
+    ? `<div class="announcement-list">${state.announcements.map((item) => `<article class="announcement-item"><div class="announcement-heading"><div><h2>${escapeHtml(item.title)}</h2><small>${item.createdAt?.toDate ? escapeHtml(dateTimeLabel(item.createdAt)) : "Recently posted"}</small></div>${state.admin ? `<button class="row-action" data-delete-announcement="${escapeHtml(item.id)}">Delete</button>` : ""}</div><p>${escapeHtml(item.body)}</p></article>`).join("")}</div>`
     : emptyState("No announcements yet", "Factory updates will appear here.", icons.bell);
   const createForm = state.admin
     ? `<section class="panel request-form-panel"><h2>Post an announcement</h2><p>Share a schedule, holiday, or factory update with employees.</p><form id="announcement-form" class="stack-form compact"><label>Title<input name="title" maxlength="120" autocomplete="off" required></label><label>Announcement<textarea name="body" maxlength="1000" rows="4" required></textarea></label><button class="button primary" type="submit">Publish announcement</button></form></section>`
@@ -3373,9 +3398,9 @@ function requestCard(item, type) {
     : `<div class="request-dates">${dateLabel(item.date)} · Requested: ${escapeHtml(item.requestedCheckIn || "—")} / ${escapeHtml(item.requestedCheckOut || "—")}</div>`;
   const canReview = canReviewTeam() && (!state.manager || item.uid !== state.user.uid);
   const leaveWaHref = type === "leave" && !pending && canReviewTeam()
-    ? whatsAppUrl("", `${brandLabel()} — Leave Update\nEmployee: ${employee?.fullName || item.employeeName || "Employee"}\nDates: ${item.startDate} to ${item.endDate} (${item.leaveType || "Leave"})\nStatus: ${String(item.status || "").toUpperCase()}`)
+    ? whatsAppUrl("", `${brandLabel()} — Leave Update\nEmployee: ${employee?.fullName || item.employeeName || "Employee"}\nDates: ${dateLabel(item.startDate)} to ${dateLabel(item.endDate)} (${item.leaveType || "Leave"})\nStatus: ${String(item.status || "").toUpperCase()}`)
     : "";
-  return `<article class="request-card"><div class="request-main"><div class="request-symbol ${type}">${type === "leave" ? icons.calendar : icons.clock}</div><div><div class="request-title">${escapeHtml(type === "leave" ? "Leave request" : "Attendance correction")}${canReviewTeam() ? ` <span>· ${escapeHtml(employee?.fullName || item.employeeName || "Employee")}</span>` : ""}</div>${details}<p>${escapeHtml(item.reason)}</p><small>Submitted ${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : "just now"}${item.status === "approved" && type === "correction" ? " · Applied as an audited report adjustment; original check-in record remains unchanged." : ""}</small></div></div><div class="request-side">${badge(item.status || "Pending")}${canReview && pending ? `<div class="request-actions"><button class="button small outline" data-review="${type}:${escapeHtml(item.id)}:rejected">Reject</button><button class="button small primary" data-review="${type}:${escapeHtml(item.id)}:approved">Approve</button></div>` : ""}${leaveWaHref ? `<a class="button small outline" href="${escapeHtml(leaveWaHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : ""}</div></article>`;
+  return `<article class="request-card"><div class="request-main"><div class="request-symbol ${type}">${type === "leave" ? icons.calendar : icons.clock}</div><div><div class="request-title">${escapeHtml(type === "leave" ? "Leave request" : "Attendance correction")}${canReviewTeam() ? ` <span>· ${escapeHtml(employee?.fullName || item.employeeName || "Employee")}</span>` : ""}</div>${details}<p>${escapeHtml(item.reason)}</p><small>Submitted ${item.createdAt?.toDate ? dateLabel(item.createdAt) : "just now"}${item.status === "approved" && type === "correction" ? " · Applied as an audited report adjustment; original check-in record remains unchanged." : ""}</small></div></div><div class="request-side">${badge(item.status || "Pending")}${canReview && pending ? `<div class="request-actions"><button class="button small outline" data-review="${type}:${escapeHtml(item.id)}:rejected">Reject</button><button class="button small primary" data-review="${type}:${escapeHtml(item.id)}:approved">Approve</button></div>` : ""}${leaveWaHref ? `<a class="button small outline" href="${escapeHtml(leaveWaHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : ""}</div></article>`;
 }
 
 function remoteApprovalsSection() {
@@ -3435,7 +3460,7 @@ function supportPage() {
       : emptyState("No support conversations yet", "Messages from employees will appear here.", icons.support)}</aside>`
     : "";
   const messages = chat
-    ? state.supportMessages.map((message) => `<article class="support-message ${message.senderRole === "admin" ? "from-admin" : "from-employee"}"><div class="support-message-meta"><b>${escapeHtml(message.senderName || (message.senderRole === "admin" ? "Administrator" : "Employee"))}</b><time>${message.createdAt?.toDate ? escapeHtml(message.createdAt.toDate().toLocaleString(state.language === "hi" ? "hi-IN" : undefined, { dateStyle: "short", timeStyle: "short" })) : "Just now"}</time></div><p>${escapeHtml(message.text || "")}</p></article>`).join("")
+    ? state.supportMessages.map((message) => `<article class="support-message ${message.senderRole === "admin" ? "from-admin" : "from-employee"}"><div class="support-message-meta"><b>${escapeHtml(message.senderName || (message.senderRole === "admin" ? "Administrator" : "Employee"))}</b><time>${message.createdAt?.toDate ? escapeHtml(dateTimeLabel(message.createdAt)) : "Just now"}</time></div><p>${escapeHtml(message.text || "")}</p></article>`).join("")
     : "";
   const emptyMessages = chat && state.supportMessages.length === 0
     ? emptyState("No support messages yet", "Send a message to start the conversation.", icons.support)
@@ -3544,7 +3569,7 @@ function shiftSwapCard(item) {
   const canApprove = item.date >= factoryLocalTime().date;
   const fromShift = selectedShift(item.fromShiftId)?.name || "Shift";
   const toShift = selectedShift(item.toShiftId)?.name || "Shift";
-  return `<article class="request-card"><div class="request-main"><div class="request-symbol">${icons.calendar}</div><div><div class="request-title">${escapeHtml(item.fromName)} <span class="swap-ico" aria-hidden="true">${icons.swap}</span> ${escapeHtml(item.toName)}</div><div class="request-dates">${dateLabel(item.date)} · ${escapeHtml(fromShift)} <span class="swap-ico" aria-hidden="true">${icons.swap}</span> ${escapeHtml(toShift)}</div><small>Requested ${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : "just now"}</small></div></div><div class="request-side">${badge(item.status.replace(/_/g, " "))}${peerCanAccept ? `<button class="button small primary" data-swap-accept="${escapeHtml(item.id)}">Accept</button> <button class="button small outline" data-swap-decline="${escapeHtml(item.id)}">Decline</button>` : ""}${canReview && pending ? `<button class="button small outline" data-swap-review="${escapeHtml(item.id)}:rejected">Reject</button>${canApprove ? ` <button class="button small primary" data-swap-review="${escapeHtml(item.id)}:approved">Approve</button>` : ""}` : ""}</div></article>`;
+  return `<article class="request-card"><div class="request-main"><div class="request-symbol">${icons.calendar}</div><div><div class="request-title">${escapeHtml(item.fromName)} <span class="swap-ico" aria-hidden="true">${icons.swap}</span> ${escapeHtml(item.toName)}</div><div class="request-dates">${dateLabel(item.date)} · ${escapeHtml(fromShift)} <span class="swap-ico" aria-hidden="true">${icons.swap}</span> ${escapeHtml(toShift)}</div><small>Requested ${item.createdAt?.toDate ? dateLabel(item.createdAt) : "just now"}</small></div></div><div class="request-side">${badge(item.status.replace(/_/g, " "))}${peerCanAccept ? `<button class="button small primary" data-swap-accept="${escapeHtml(item.id)}">Accept</button> <button class="button small outline" data-swap-decline="${escapeHtml(item.id)}">Decline</button>` : ""}${canReview && pending ? `<button class="button small outline" data-swap-review="${escapeHtml(item.id)}:rejected">Reject</button>${canApprove ? ` <button class="button small primary" data-swap-review="${escapeHtml(item.id)}:approved">Approve</button>` : ""}` : ""}</div></article>`;
 }
 
 function notificationsPage() {
@@ -3568,7 +3593,7 @@ function notificationsPage() {
       ${!firebaseVapidKey ? `<p class="notification-setup-note">Open-app alerts work immediately once allowed! For notifications when the installed app is completely <b>closed</b>, the administrator needs to add the Firebase Web Push (VAPID) key in <code>firebase-config-public.js</code> and deploy Firebase Cloud Functions (Blaze plan free tier).</p>` : ""}
     </section>
     <section class="panel notification-list"><div class="panel-heading"><div><h2>Recent updates</h2><p>${unreadNotifications()} unread</p></div></div>
-      ${notificationsForDisplay().length ? notificationsForDisplay().map((item) => `<article class="notification-item ${item.readAt ? "read" : "unread"}"><span class="notification-dot"></span><div><b>${escapeHtml(item.title || "Update")}</b><p>${escapeHtml(item.body || "")}</p><small>${item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : item.createdAt?.toLocaleString?.() || "Just now"}</small></div>${!item.readAt ? `<button class="link-button" data-mark-read="${escapeHtml(item.id)}">Mark read</button>` : ""}</article>`).join("") : emptyState("No notifications yet.", "Announcements, salary slips, leave updates and shift reminders will appear here.", icons.bell)}
+      ${notificationsForDisplay().length ? notificationsForDisplay().map((item) => `<article class="notification-item ${item.readAt ? "read" : "unread"}"><span class="notification-dot"></span><div><b>${escapeHtml(item.title || "Update")}</b><p>${escapeHtml(item.body || "")}</p><small>${item.createdAt ? escapeHtml(dateTimeLabel(item.createdAt)) : "Just now"}</small></div>${!item.readAt ? `<button class="link-button" data-mark-read="${escapeHtml(item.id)}">Mark read</button>` : ""}</article>`).join("") : emptyState("No notifications yet.", "Announcements, salary slips, leave updates and shift reminders will appear here.", icons.bell)}
     </section>`;
 }
 
@@ -3717,7 +3742,7 @@ function settingsPage() {
         return `<div class="shift-list"><div class="shift-row"><span class="shift-symbol">${icons.clock}</span><div><b>${escapeHtml(primaryShift.name)}</b><small>${escapeHtml(shiftTimeLabel(primaryShift.startTime))} – ${escapeHtml(shiftTimeLabel(primaryShift.endTime))} · ${Number(primaryShift.graceMinutes)} min grace · Half-day &le; ${Number(primaryShift.halfDayHours)} hr</small></div><span class="badge present">ACTIVE FOR ALL STAFF</span><span class="deadline-label">Absence after ${Number(primaryShift.absentAfterMinutes)} min</span><button class="row-action" data-edit-shift="${escapeHtml(primaryShift.id)}">Edit</button></div></div>${legacyShifts.length ? `<p class="form-help">Legacy shift records kept for past attendance history only: ${legacyShifts.map((s) => escapeHtml(s.name)).join(", ")}.</p>` : ""}`;
       })()}
       <div id="shift-dialog-root"></div></section>
-    <section class="panel settings-section"><div class="panel-heading"><div><h2>Administrative audit log</h2><p>Recent configuration and employee-management actions.</p></div></div>${state.auditLogs.length ? `<div class="table-wrap"><table><thead><tr><th>TIME</th><th>ADMINISTRATOR UID</th><th>ACTION</th><th>RECORD</th></tr></thead><tbody>${state.auditLogs.map((entry) => `<tr><td>${entry.createdAt?.toDate ? entry.createdAt.toDate().toLocaleString() : "Just now"}</td><td>${escapeHtml(entry.actorUid)}</td><td>${escapeHtml(entry.action)}</td><td>${escapeHtml(entry.targetType)} · ${escapeHtml(entry.targetId)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("No administrative activity", "Important actions will be recorded here.", icons.clock)}</section>`;
+    <section class="panel settings-section"><div class="panel-heading"><div><h2>Administrative audit log</h2><p>Recent configuration and employee-management actions.</p></div></div>${state.auditLogs.length ? `<div class="table-wrap"><table><thead><tr><th>TIME</th><th>ADMINISTRATOR UID</th><th>ACTION</th><th>RECORD</th></tr></thead><tbody>${state.auditLogs.map((entry) => `<tr><td>${entry.createdAt?.toDate ? escapeHtml(dateTimeLabel(entry.createdAt)) : "Just now"}</td><td>${escapeHtml(entry.actorUid)}</td><td>${escapeHtml(entry.action)}</td><td>${escapeHtml(entry.targetType)} · ${escapeHtml(entry.targetId)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("No administrative activity", "Important actions will be recorded here.", icons.clock)}</section>`;
 }
 
 function attendancePage() {
@@ -3917,7 +3942,7 @@ function advancesTable(entries, canDelete) {
   if (!entries.length) return emptyState("No ledger entries", "Advances, bonuses and deductions will appear here.", icons.download);
   return `<div class="table-wrap"><table><thead><tr><th>DATE</th><th>MONTH</th>${canDelete ? "<th>EMPLOYEE</th>" : ""}<th>TYPE</th><th>AMOUNT</th><th>NOTE</th>${canDelete ? "<th></th>" : ""}</tr></thead><tbody>${entries.map((entry) => {
     const label = entry.type === "bonus" ? "Bonus" : entry.type === "deduction" ? "Deduction" : "Advance";
-    return `<tr><td>${dateLabel(entry.date)}</td><td>${escapeHtml(entry.month)}</td>${canDelete ? `<td>${escapeHtml(entry.employeeName || "Employee")}</td>` : ""}<td>${badge(label)}</td><td><b>${rupee(entry.amount)}</b></td><td>${escapeHtml(entry.note || "—")}</td>${canDelete ? `<td><button class="row-action" data-delete-advance="${escapeHtml(entry.id)}">Delete</button></td>` : ""}</tr>`;
+    return `<tr><td>${dateLabel(entry.date)}</td><td>${escapeHtml(dateLabel(entry.month))}</td>${canDelete ? `<td>${escapeHtml(entry.employeeName || "Employee")}</td>` : ""}<td>${badge(label)}</td><td><b>${rupee(entry.amount)}</b></td><td>${escapeHtml(entry.note || "—")}</td>${canDelete ? `<td><button class="row-action" data-delete-advance="${escapeHtml(entry.id)}">Delete</button></td>` : ""}</tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
@@ -3926,7 +3951,7 @@ function salarySlipList(slips) {
   return `<section class="panel salary-slip-list"><div class="table-wrap"><table><thead><tr><th>MONTH</th><th>EMPLOYEE</th><th>PAY TYPE</th><th>WORKING DAYS</th><th>PRESENT</th><th>LEAVE</th><th>NET PAY</th><th></th></tr></thead><tbody>${slips.map((slip) => {
     const employee = state.employees.find((item) => item.id === slip.uid);
     const typeLabel = slip.payType === "daily" ? `Daily (${rupee(slip.dailyRate || slip.basic)}/d)` : "Monthly";
-    return `<tr><td>${escapeHtml(slip.month)}</td><td>${escapeHtml(employee?.fullName || slip.employeeName || "Employee")}</td><td>${escapeHtml(typeLabel)}</td><td>${Number(slip.workingDays || 0)}</td><td>${Number(slip.presentDays || 0)}</td><td>${Number(slip.paidLeaveDays || 0) + Number(slip.unpaidLeaveDays || 0)}</td><td><b>${rupee(slip.netPay)}</b></td><td><button class="row-action" data-print-salary="${escapeHtml(slip.id)}">Print / PDF</button> <button class="row-action" data-wa-salary="${escapeHtml(slip.id)}">WhatsApp</button></td></tr>`;
+    return `<tr><td>${escapeHtml(dateLabel(slip.month))}</td><td>${escapeHtml(employee?.fullName || slip.employeeName || "Employee")}</td><td>${escapeHtml(typeLabel)}</td><td>${Number(slip.workingDays || 0)}</td><td>${Number(slip.presentDays || 0)}</td><td>${Number(slip.paidLeaveDays || 0) + Number(slip.unpaidLeaveDays || 0)}</td><td><b>${rupee(slip.netPay)}</b></td><td><button class="row-action" data-print-salary="${escapeHtml(slip.id)}">Print / PDF</button> <button class="row-action" data-wa-salary="${escapeHtml(slip.id)}">WhatsApp</button></td></tr>`;
   }).join("")}</tbody></table></div></section>`;
 }
 
@@ -4584,7 +4609,7 @@ async function loadReport() {
       absent: absences.monthly.get(month) || 0
     }));
     const maxTrend = Math.max(1, ...trendData.flatMap((item) => [item.late, item.absent]));
-    results.innerHTML = `<div class="stat-grid report-stats"><article class="stat-card"><div class="stat-top"><span>Attendance records</span><span class="stat-icon blue">${icons.grid}</span></div><strong>${reportRows.length}</strong><small>Selected date range</small></article><article class="stat-card"><div class="stat-top"><span>Late check-ins</span><span class="stat-icon orange">${icons.clock}</span></div><strong>${lateCount}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Absences</span><span class="stat-icon red">${icons.alert}</span></div><strong>${absences.total}</strong><small>After shift deadline; approved leave excluded</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon purple">${icons.clock}</span></div><strong>${formatOvertime(totalOvertime)}</strong><small>Calculated before approval</small></article></div><section class="panel"><div class="panel-heading"><div><h2>Monthly trends</h2><p>Late arrivals, absences and calculated overtime</p></div></div><div class="month-trends">${trendData.map((item) => `<article class="month-trend"><b>${dateLabel(`${item.month}-01`)}</b><span>Late ${item.late} · Absent ${item.absent} · Overtime ${formatOvertime(item.overtime)}</span><div class="trend-bars"><i class="late-trend" style="width:${item.late / maxTrend * 100}%"></i><i class="absent-trend" style="width:${item.absent / maxTrend * 100}%"></i></div></article>`).join("") || emptyState("No data for this period", "Choose a date range with attendance records.", icons.chart)}</div></section><section class="panel"><div class="panel-heading"><div><h2>Attendance details</h2><p>${dateLabel(from)} – ${dateLabel(to)} · ${reportRows.length} records</p></div></div>${attendanceTable(reportRows, null)}</section><section class="panel overtime-approval-panel"><div class="panel-heading"><div><h2>Overtime approvals</h2><p>Calculated overtime must be reviewed by an administrator or assigned department manager before it is marked approved.</p></div></div>${overtimeApprovalTable()}</section>`;
+    results.innerHTML = `<div class="stat-grid report-stats"><article class="stat-card"><div class="stat-top"><span>Attendance records</span><span class="stat-icon blue">${icons.grid}</span></div><strong>${reportRows.length}</strong><small>Selected date range</small></article><article class="stat-card"><div class="stat-top"><span>Late check-ins</span><span class="stat-icon orange">${icons.clock}</span></div><strong>${lateCount}</strong><small>Beyond shift grace period</small></article><article class="stat-card"><div class="stat-top"><span>Absences</span><span class="stat-icon red">${icons.alert}</span></div><strong>${absences.total}</strong><small>After shift deadline; approved leave excluded</small></article><article class="stat-card"><div class="stat-top"><span>Overtime</span><span class="stat-icon purple">${icons.clock}</span></div><strong>${formatOvertime(totalOvertime)}</strong><small>Calculated before approval</small></article></div><section class="panel"><div class="panel-heading"><div><h2>Monthly trends</h2><p>Late arrivals, absences and calculated overtime</p></div></div><div class="month-trends">${trendData.map((item) => `<article class="month-trend"><b>${dateLabel(item.month)}</b><span>Late ${item.late} · Absent ${item.absent} · Overtime ${formatOvertime(item.overtime)}</span><div class="trend-bars"><i class="late-trend" style="width:${item.late / maxTrend * 100}%"></i><i class="absent-trend" style="width:${item.absent / maxTrend * 100}%"></i></div></article>`).join("") || emptyState("No data for this period", "Choose a date range with attendance records.", icons.chart)}</div></section><section class="panel"><div class="panel-heading"><div><h2>Attendance details</h2><p>${dateLabel(from)} – ${dateLabel(to)} · ${reportRows.length} records</p></div></div>${attendanceTable(reportRows, null)}</section><section class="panel overtime-approval-panel"><div class="panel-heading"><div><h2>Overtime approvals</h2><p>Calculated overtime must be reviewed by an administrator or assigned department manager before it is marked approved.</p></div></div>${overtimeApprovalTable()}</section>`;
     results.querySelectorAll("[data-overtime-review]").forEach((button) => button.addEventListener("click", () => reviewOvertime(button)));
     results.querySelector("#approve-all-overtime")?.addEventListener("click", approveAllOvertime);
     refreshTilt3d(results);
@@ -4602,7 +4627,7 @@ function exportReport() {
   const rows = reportRows.map((record) => {
     const employee = record.employee || {};
     const status = attendanceStatus(record, employee);
-    const values = [reportDate(record), employee.employeeId, employee.fullName, employee.department, employee.designation, selectedShift(record.shiftId || employee.shiftId)?.name, timeLabel(record.checkIn), timeLabel(record.checkOut), record.checkOut ? formatOvertime(overtimeMinutes(record, employee)) : "", status, record.corrected ? "Yes" : "No"];
+    const values = [dateLabel(reportDate(record)), employee.employeeId, employee.fullName, employee.department, employee.designation, selectedShift(record.shiftId || employee.shiftId)?.name, timeLabel(record.checkIn), timeLabel(record.checkOut), record.checkOut ? formatOvertime(overtimeMinutes(record, employee)) : "", status, record.corrected ? "Yes" : "No"];
     return values;
   });
   downloadCsv(columns, rows, `attendance-${document.querySelector("#report-from").value}-to-${document.querySelector("#report-to").value}.csv`);
@@ -5119,7 +5144,7 @@ function shareSalaryWhatsApp(slipId) {
   const rateLine = slip.payType === "daily"
     ? `Pay Type: Daily Wage (${rupee(slip.dailyRate || slip.basic)}/day × ${slip.effectivePresentCredits ?? slip.presentDays} days)`
     : `Pay Type: Monthly Fixed (${rupee(slip.basic)})`;
-  const text = `${brandLabel()} — ${slip.payType === "daily" ? "Daily Wage Slip" : "Salary Slip"} (${slip.month})\nEmployee: ${slip.employeeName} (${slip.employeeId})\n${rateLine}\nWorking days: ${slip.workingDays} | Present: ${slip.presentDays} | Half days: ${slip.halfDays || 0} | Leave: ${(slip.paidLeaveDays || 0) + (slip.unpaidLeaveDays || 0)} | Absent: ${slip.absentDays}\nEarned: ${rupee(slip.earnedSalary)} | Overtime: ${rupee(slip.overtimePay)}\nAdvance deducted: ${rupee(slip.advanceDeduction)} | Other: ${rupee(slip.otherDeductions)}\nNet Payable: ${rupee(slip.netPay)}`;
+  const text = `${brandLabel()} — ${slip.payType === "daily" ? "Daily Wage Slip" : "Salary Slip"} (${dateLabel(slip.month)})\nEmployee: ${slip.employeeName} (${slip.employeeId})\n${rateLine}\nWorking days: ${slip.workingDays} | Present: ${slip.presentDays} | Half days: ${slip.halfDays || 0} | Leave: ${(slip.paidLeaveDays || 0) + (slip.unpaidLeaveDays || 0)} | Absent: ${slip.absentDays}\nEarned: ${rupee(slip.earnedSalary)} | Overtime: ${rupee(slip.overtimePay)}\nAdvance deducted: ${rupee(slip.advanceDeduction)} | Other: ${rupee(slip.otherDeductions)}\nNet Payable: ${rupee(slip.netPay)}`;
   window.open(whatsAppUrl("", text), "_blank", "noopener,noreferrer");
 }
 

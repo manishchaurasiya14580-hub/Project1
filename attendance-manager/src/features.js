@@ -89,6 +89,12 @@ export function getHolidayMap(settings) {
   return map;
 }
 
+const formatShortDate = (value) => {
+  if (!value) return "—";
+  const m = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : String(value);
+};
+
 // 6. Work Anniversaries (from joiningDate)
 export function getWorkAnniversaries(employees, todayDateKey) {
   const md = todayDateKey.slice(5);
@@ -301,7 +307,7 @@ async function downloadIdCardPng({ employee, shiftName, company, emergencyContac
     ["Employee ID", employee.employeeId || "—"],
     ["Department", employee.department || "—"],
     ["Shift", shiftName || "—"],
-    ["Joining Date", employee.joiningDate || "—"],
+    ["Joining Date", formatShortDate(employee.joiningDate)],
     ["Status", employee.active ? "Active" : "Inactive"]
   ];
   let rowY = topY + 558;
@@ -499,7 +505,7 @@ export function openPrintableIdCard({ employee, shiftName, company = {}, emergen
               <div><span>Employee ID</span><b>${safeEscape(employee.employeeId || "—")}</b></div>
               <div><span>Department</span><b>${safeEscape(employee.department || "—")}</b></div>
               <div><span>Shift</span><b>${safeEscape(shiftName || "—")}</b></div>
-              <div><span>Joining Date</span><b>${safeEscape(employee.joiningDate || "—")}</b></div>
+              <div><span>Joining Date</span><b>${safeEscape(formatShortDate(employee.joiningDate))}</b></div>
               <div><span>Status</span><b>${employee.active ? "Active" : "Inactive"}</b></div>
             </div>
           </div>
