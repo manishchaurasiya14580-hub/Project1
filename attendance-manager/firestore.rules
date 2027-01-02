@@ -42,13 +42,6 @@ service cloud.firestore {
       return string(localTime.year()) + '-' + month + '-' + day;
     }
 
-    function isCheckOutWindowOpen(value) {
-      let localTime = value + duration.value(330, 'm');
-      let m = localTime.hours() * 60 + localTime.minutes();
-      // Lunch/half-day window: 1:00 PM - 2:15 PM (780..855), Full-day/OT window: 7:00 PM+ (1140+)
-      return (m >= 780 && m < 855) || m >= 1140;
-    }
-
     function attendanceRecordId(uid, value) {
       let localTime = value + duration.value(330, 'm');
       return uid + '_' + string(localTime.year())
@@ -359,9 +352,7 @@ service cloud.firestore {
         && request.time > resource.data.checkIn
         && (hasRemoteApproval(request.auth.uid, factoryDate(request.time))
           || hasRemoteApproval(request.auth.uid, resource.data.workDate)
-          || (request.time >= resource.data.checkIn + duration.value(15, 'm')
-            && (factoryDate(request.time) != resource.data.workDate
-              || isCheckOutWindowOpen(request.time))))
+          || request.time >= resource.data.checkIn + duration.value(15, 'm'))
         || (canManageEmployeeRecord(resource.data.department, resource.data.uid)
           && (!isManager() || resource.data.uid != request.auth.uid)
           && resource.data.checkOut is timestamp
