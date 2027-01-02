@@ -901,6 +901,11 @@ const hindiTranslations = {
   "Modular Kitchen · Beds · Bedside Tables · Almirah · Home Visit Service": "मॉड्यूलर किचन · बेड · बेडसाइड टेबल · अलमारी · होम विज़िट सेवा",
   "Factory Location": "फ़ैक्टरी लोकेशन",
   "View location": "लोकेशन देखें",
+  "Check-out locked": "चेक-आउट बंद है",
+  "Check-out open": "चेक-आउट खुला है",
+  "Check-out window: 12:00 PM – 2:00 PM & 7:00 PM+": "चेक-आउट समय: दोपहर 12:00 – 2:00 बजे और शाम 7:00 बजे के बाद",
+  "Half-day check-out open (12:00 PM – 2:00 PM)": "हाफ़-डे चेक-आउट खुला है (12:00 – 2:00 PM)",
+  "Evening check-out open (after 7:00 PM)": "शाम का चेक-आउट खुला है (7:00 PM के बाद)",
   "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
   "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
   "Salary Slip": "सैलरी स्लिप",
@@ -1181,6 +1186,61 @@ const isLate = (record, employee) => {
   }
   const scheduledStartMs = factoryTimestamp(startDateKey, shift.startTime).toDate().getTime();
   return checkIn.getTime() > scheduledStartMs + Number(shift.graceMinutes || 0) * 60_000;
+};
+const CHECKOUT_COOLDOWN_MINUTES = 15;
+const getCheckOutWindowStatus = (record, nowDate = new Date(), remoteApproved = false) => {
+  if (remoteApproved) {
+    return {
+      allowed: true,
+      shortLabel: state.language === "hi" ? "रिमोट मंज़ूरी सक्रिय — चेक-आउट खुला है" : "Remote approved — check-out open",
+      reason: ""
+    };
+  }
+  const checkInDate = record?.checkIn?.toDate?.();
+  if (checkInDate) {
+    const unlockAtMs = checkInDate.getTime() + CHECKOUT_COOLDOWN_MINUTES * 60_000;
+    if (nowDate.getTime() < unlockAtMs) {
+      const unlockStr = timeLabel(Timestamp.fromDate(new Date(unlockAtMs)));
+      const msg = state.language === "hi"
+        ? `चेक-इन के तुरंत बाद चेक-आउट नहीं हो सकता। ${CHECKOUT_COOLDOWN_MINUTES} मिनट बाद (${unlockStr}) कोशिश करें।`
+        : `You cannot check out right after check-in. Wait ${CHECKOUT_COOLDOWN_MINUTES} min (unlocks at ${unlockStr}).`;
+      return { allowed: false, shortLabel: msg, reason: msg };
+    }
+  }
+  const nowLocal = factoryLocalTime(nowDate);
+  const workDate = attendanceDate(record);
+  if (workDate && nowLocal.date !== workDate) {
+    return {
+      allowed: true,
+      shortLabel: state.language === "hi" ? "चेक-आउट खुला है" : "Check-out open",
+      reason: ""
+    };
+  }
+  const hour = Math.floor(nowLocal.minute / 60);
+  if (hour >= 12 && hour < 14) {
+    return {
+      allowed: true,
+      shortLabel: state.language === "hi" ? "हाफ़-डे चेक-आउट खुला है (12:00 – 2:00 PM)" : "Half-day check-out open (12:00 PM – 2:00 PM)",
+      reason: ""
+    };
+  }
+  if (hour >= 19) {
+    return {
+      allowed: true,
+      shortLabel: state.language === "hi" ? "शाम का चेक-आउट खुला है (7:00 PM के बाद)" : "Evening check-out open (after 7:00 PM)",
+      reason: ""
+    };
+  }
+  if (hour < 12) {
+    const msg = state.language === "hi"
+      ? "चेक-आउट दोपहर 12:00 – 2:00 बजे या शाम 7:00 बजे के बाद ही होगा।"
+      : "Check-out opens at 12:00 PM – 2:00 PM (half-day) or after 7:00 PM.";
+    return { allowed: false, shortLabel: msg, reason: msg };
+  }
+  const msg = state.language === "hi"
+    ? "चेक-आउट अभी बंद है — अब शाम 7:00 बजे के बाद ही चेक-आउट होगा (या एडमिन से रिमोट मंज़ूरी लें)।"
+    : "Check-out is closed until 7:00 PM (allowed: 12:00 PM – 2:00 PM & after 7:00 PM, or with Admin approval).";
+  return { allowed: false, shortLabel: msg, reason: msg };
 };
 const attendanceStatus = (record, employee) => {
   if (!record?.checkIn) return "Absent";
@@ -3165,6 +3225,11 @@ function employeeOverview() {
   const strictFence = isStrictGeofenceActive(geofence);
   const fenceRadius = Math.max(20, Number(geofence?.radiusMeters || 300));
   const todayRemote = remoteApprovalFor(state.user.uid, today);
+  const remoteOkToday = todayRemote?.status === "approved";
+  const checkOutStatus = todayRecord && !todayRecord.checkOut
+    ? getCheckOutWindowStatus(todayRecord, new Date(), remoteOkToday)
+    : null;
+  const checkOutDisabled = Boolean(state.checkOutPending || (checkOutStatus && !checkOutStatus.allowed));
   const geofenceStatusBar = todayRemote?.status === "approved"
     ? `<div class="geofence-status-bar is-approved"><span class="geo-ico">${icons.check}</span><b>Remote check-in &amp; check-out approved by Admin today</b>${todayRemote.reason ? `<small>${escapeHtml(todayRemote.reason)}</small>` : ""}</div>`
     : todayRemote?.status === "pending"
@@ -3196,11 +3261,12 @@ function employeeOverview() {
         ${todayRemote?.status !== "approved" && todayRemote?.status !== "pending" ? `<button type="button" class="button small outline" id="error-request-remote">Request Remote Approval</button>` : ""}
       </div>` : ""}
       <p class="attendance-guidance">${state.language === "hi"
-        ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। ओवरटाइम तभी शुरू होगा जब शिफ़्ट समाप्त हो और तय शिफ़्ट के पूरे घंटे काम हो जाएँ; देर से आने का समय पहले पूरा करना होगा।`
-        : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Overtime starts after the shift ends and the full scheduled shift duration is worked; late arrival time is made up first.`}</p>
+        ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। चेक-आउट केवल दोपहर 12:00 – 2:00 बजे या शाम 7:00 बजे के बाद ही होगा (चेक-इन के 15 मिनट बाद; आपात स्थिति में एडमिन मंज़ूरी से कभी भी)।`
+        : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Check-out is allowed only between 12:00 PM – 2:00 PM (half-day) or after 7:00 PM (min 15 min after check-in, or anytime with Admin remote approval). Overtime starts after 7:00 PM once the full 10-hour shift is worked.`}</p>
       <div class="time-cards"><div><span>CHECK IN</span><b>${todayRecord ? timeLabel(todayRecord.checkIn) : "--:--"}</b></div><div><span>CHECK OUT</span><b>${todayRecord?.checkOut ? timeLabel(todayRecord.checkOut) : "--:--"}</b></div><div><span>SHIFT</span><b><span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift?.startTime))}${shift ? ` – ${escapeHtml(shiftTimeLabel(shift.endTime))}` : ""}</span></b></div><div><span>OVERTIME</span><b>${todayRecord?.checkOut ? formatOvertime(overtimeMinutes(todayRecord, state.profile)) : "—"}</b></div></div>
-      ${todayRecord && !todayRecord.checkOut ? `<div id="live-shift-timer" class="live-shift-timer" data-checkin-ms="${todayRecord.checkIn.toDate().getTime()}" data-shift-start="${escapeHtml(shift.startTime)}" data-shift-end="${escapeHtml(shift.endTime)}"><div class="live-timer-row"><div><small>ELAPSED TIME</small><b id="timer-elapsed">00:00:00</b></div><div><small id="timer-rem-label">REMAINING</small><b id="timer-remaining">--:--:--</b></div></div><div class="live-timer-track"><span id="timer-progress"></span></div></div>` : ""}
-      <div class="checkin-actions">${!todayRecord ? `<button id="checkin" class="button primary" ${state.checkInPending ? 'disabled aria-busy="true"' : ''}>${icons.check}<span>${state.checkInPending ? "Please wait…" : "Check in now"}</span></button>` : !todayRecord.checkOut ? `<button id="checkout" class="button primary" ${state.checkOutPending ? 'disabled aria-busy="true"' : ''}>${icons.logout}<span>${state.checkOutPending ? "Please wait…" : "Check out"}</span></button>` : `<span class="success-note">${icons.check}<span>Your attendance for today is complete.</span></span>`}<button type="button" id="voice-toggle" class="button outline small voice-toggle" aria-pressed="${state.voiceEnabled}">${state.voiceEnabled ? "Voice alerts ON" : "Voice alerts OFF"}</button><span class="attendance-note">${locationNote}</span></div>
+      ${todayRecord && !todayRecord.checkOut ? `<div id="live-shift-timer" class="live-shift-timer" data-checkin-ms="${todayRecord.checkIn.toDate().getTime()}" data-work-date="${escapeHtml(attendanceDate(todayRecord))}" data-remote-approved="${remoteOkToday ? "1" : "0"}" data-shift-start="${escapeHtml(shift.startTime)}" data-shift-end="${escapeHtml(shift.endTime)}"><div class="live-timer-row"><div><small>ELAPSED TIME</small><b id="timer-elapsed">00:00:00</b></div><div><small id="timer-rem-label">REMAINING</small><b id="timer-remaining">--:--:--</b></div></div><div class="live-timer-track"><span id="timer-progress"></span></div></div>` : ""}
+      ${checkOutStatus ? `<div id="checkout-window-note" class="checkout-window-note ${checkOutStatus.allowed ? "is-open" : "is-locked"}" role="status">${escapeHtml(checkOutStatus.shortLabel)}</div>` : ""}
+      <div class="checkin-actions">${!todayRecord ? `<button id="checkin" class="button primary" ${state.checkInPending ? 'disabled aria-busy="true"' : ''}>${icons.check}<span>${state.checkInPending ? "Please wait…" : "Check in now"}</span></button>` : !todayRecord.checkOut ? `<button id="checkout" class="button primary" ${checkOutDisabled ? 'disabled' : ''} ${state.checkOutPending ? 'aria-busy="true"' : ''}>${icons.logout}<span>${state.checkOutPending ? "Please wait…" : (checkOutStatus && !checkOutStatus.allowed ? "Check-out locked" : "Check out")}</span></button>` : `<span class="success-note">${icons.check}<span>Your attendance for today is complete.</span></span>`}<button type="button" id="voice-toggle" class="button outline small voice-toggle" aria-pressed="${state.voiceEnabled}">${state.voiceEnabled ? "Voice alerts ON" : "Voice alerts OFF"}</button><span class="attendance-note">${locationNote}</span></div>
     </section>
     <section class="panel"><div class="panel-heading"><div><h2>Recent attendance</h2><p>Your latest recorded workdays</p></div><button class="link-button" data-goto="attendance"><span>Full history</span>${icons.arrowRight}</button></div>${attendanceTable(state.attendance.slice(0, 6), state.profile)}</section>
     <div class="quick-actions employee-quick"><button data-goto="requests"><span class="quick-icon orange">${icons.plus}</span><span><b>Request time off</b><small>Submit a leave request</small></span><i class="quick-arrow" aria-hidden="true">${icons.arrowRight}</i></button><button data-goto="requests"><span class="quick-icon blue">${icons.edit}</span><span><b>Correct attendance</b><small>Request a record correction</small></span><i class="quick-arrow" aria-hidden="true">${icons.arrowRight}</i></button></div>
@@ -5627,6 +5693,22 @@ function startLiveShiftTimer() {
       progEl.style.width = `${Math.min(100, (elapsed / Math.max(1, shiftDurMs)) * 100).toFixed(1)}%`;
       progEl.classList.toggle("is-overtime", diff < 0);
     }
+    if (!state.checkOutPending) {
+      const checkoutBtn = document.querySelector("#checkout");
+      const noteEl = document.querySelector("#checkout-window-note");
+      const liveRec = { checkIn: Timestamp.fromDate(new Date(checkInMs)), workDate: host.dataset.workDate || "" };
+      const win = getCheckOutWindowStatus(liveRec, new Date(), host.dataset.remoteApproved === "1");
+      if (checkoutBtn) {
+        checkoutBtn.disabled = !win.allowed;
+        const lbl = checkoutBtn.querySelector("span");
+        if (lbl) lbl.textContent = translateText(win.allowed ? "Check out" : "Check-out locked");
+      }
+      if (noteEl) {
+        noteEl.textContent = win.shortLabel;
+        noteEl.classList.toggle("is-open", win.allowed);
+        noteEl.classList.toggle("is-locked", !win.allowed);
+      }
+    }
   };
   tick();
   shiftTimerInterval = window.setInterval(tick, 1000);
@@ -5818,6 +5900,10 @@ async function checkOut() {
     const geoCtx = await liveCheckGeofenceContext(state.user.uid, todayDate, recordWorkDate);
     lastGeoCtx = geoCtx;
     const { geofence, remoteApproved, strict } = geoCtx;
+    const winStatus = getCheckOutWindowStatus(record, new Date(), remoteApproved);
+    if (!winStatus.allowed) {
+      throw new Error(winStatus.reason || "Check-out is allowed only between 12:00 PM – 2:00 PM or after 7:00 PM (min 15 min after check-in).");
+    }
     const locationResult = await getOptionalCheckinLocation();
     lastLoc = locationResult.location;
     if (strict && !remoteApproved) {
@@ -5867,7 +5953,7 @@ async function checkOut() {
         : "Checked out. Have a great day!");
   } catch (error) {
     const detailed = error?.code === "permission-denied"
-      ? "Check-out was blocked by server rules. Compare 'My pin' vs 'Factory pin' below, or ask Admin to re-capture the factory pin / approve Remote Access."
+      ? "Check-out was blocked by server rules. Check-out is allowed only 12:00 PM – 2:00 PM or after 7:00 PM (min 15 min after check-in) inside the 300m factory fence, or with Admin Remote Approval."
       : errorMessage(error);
     state.lastCheckError = {
       title: "Check-out blocked",

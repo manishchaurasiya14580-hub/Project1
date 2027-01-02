@@ -4889,3 +4889,28 @@ html.theme-dark .portal-badge-admin {
     display: none;
   }
 }
+
+.checkout-window-note {
+  margin: 10px 0 6px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid var(--line-strong);
+}
+.checkout-window-note.is-locked {
+  background: rgba(200, 138, 75, 0.14);
+  border-color: rgba(200, 138, 75, 0.45);
+  color: #824b13;
+}
+html.theme-dark .checkout-window-note.is-locked {
+  color: #f3d2a4;
+}
+.checkout-window-note.is-open {
+  background: rgba(16, 163, 127, 0.12);
+  border-color: rgba(16, 163, 127, 0.4);
+  color: #0b6b54;
+}
+html.theme-dark .checkout-window-note.is-open {
+  color: #7ee3c4;
+}
