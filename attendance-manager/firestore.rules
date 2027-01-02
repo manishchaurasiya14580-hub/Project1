@@ -44,8 +44,9 @@ service cloud.firestore {
 
     function isCheckOutWindowOpen(value) {
       let localTime = value + duration.value(330, 'm');
-      let h = localTime.hours();
-      return (h >= 12 && h < 14) || h >= 19;
+      let m = localTime.hours() * 60 + localTime.minutes();
+      // Lunch/half-day window: 1:00 PM - 2:15 PM (780..855), Full-day/OT window: 7:00 PM+ (1140+)
+      return (m >= 780 && m < 855) || m >= 1140;
     }
 
     function attendanceRecordId(uid, value) {

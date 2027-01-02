@@ -68,7 +68,7 @@ const FACTORY_DEFAULT_SHIFT = Object.freeze({
   endTime: "19:00",
   graceMinutes: 10,
   absentAfterMinutes: 120,
-  halfDayHours: 5
+  halfDayHours: 6
 });
 const state = {
   user: null, profile: null, admin: false, manager: false, page: "overview",
@@ -903,8 +903,8 @@ const hindiTranslations = {
   "View location": "लोकेशन देखें",
   "Check-out locked": "चेक-आउट बंद है",
   "Check-out open": "चेक-आउट खुला है",
-  "Check-out window: 12:00 PM – 2:00 PM & 7:00 PM+": "चेक-आउट समय: दोपहर 12:00 – 2:00 बजे और शाम 7:00 बजे के बाद",
-  "Half-day check-out open (12:00 PM – 2:00 PM)": "हाफ़-डे चेक-आउट खुला है (12:00 – 2:00 PM)",
+  "Check-out window: 1:00 PM – 2:15 PM & 7:00 PM+": "चेक-आउट समय: दोपहर 1:00 – 2:15 बजे (लंच/हाफ़-डे) और शाम 7:00 बजे के बाद",
+  "Half-day check-out open (1:00 PM – 2:15 PM)": "लंच / हाफ़-डे चेक-आउट खुला है (1:00 – 2:15 PM)",
   "Evening check-out open (after 7:00 PM)": "शाम का चेक-आउट खुला है (7:00 PM के बाद)",
   "Authorized Signatory": "अधिकृत हस्ताक्षरकर्ता",
   "MONTHLY SALARY SLIP": "मासिक सैलरी स्लिप",
@@ -1216,30 +1216,30 @@ const getCheckOutWindowStatus = (record, nowDate = new Date(), remoteApproved = 
       reason: ""
     };
   }
-  const hour = Math.floor(nowLocal.minute / 60);
-  if (hour >= 12 && hour < 14) {
+  const minute = nowLocal.minute;
+  if (minute >= 780 && minute < 855) {
     return {
       allowed: true,
-      shortLabel: state.language === "hi" ? "हाफ़-डे चेक-आउट खुला है (12:00 – 2:00 PM)" : "Half-day check-out open (12:00 PM – 2:00 PM)",
+      shortLabel: state.language === "hi" ? "लंच / हाफ़-डे चेक-आउट खुला है (1:00 – 2:15 PM)" : "Half-day check-out open (1:00 PM – 2:15 PM)",
       reason: ""
     };
   }
-  if (hour >= 19) {
+  if (minute >= 1140) {
     return {
       allowed: true,
       shortLabel: state.language === "hi" ? "शाम का चेक-आउट खुला है (7:00 PM के बाद)" : "Evening check-out open (after 7:00 PM)",
       reason: ""
     };
   }
-  if (hour < 12) {
+  if (minute < 780) {
     const msg = state.language === "hi"
-      ? "चेक-आउट दोपहर 12:00 – 2:00 बजे या शाम 7:00 बजे के बाद ही होगा।"
-      : "Check-out opens at 12:00 PM – 2:00 PM (half-day) or after 7:00 PM.";
+      ? "चेक-आउट लंच के समय (1:00 – 2:15 PM) या शाम 7:00 बजे के बाद ही होगा।"
+      : "Check-out opens during lunch (1:00 PM – 2:15 PM, half-day) or after 7:00 PM.";
     return { allowed: false, shortLabel: msg, reason: msg };
   }
   const msg = state.language === "hi"
     ? "चेक-आउट अभी बंद है — अब शाम 7:00 बजे के बाद ही चेक-आउट होगा (या एडमिन से रिमोट मंज़ूरी लें)।"
-    : "Check-out is closed until 7:00 PM (allowed: 12:00 PM – 2:00 PM & after 7:00 PM, or with Admin approval).";
+    : "Check-out is closed until 7:00 PM (allowed: 1:00 PM – 2:15 PM & after 7:00 PM, or with Admin approval).";
   return { allowed: false, shortLabel: msg, reason: msg };
 };
 const attendanceStatus = (record, employee) => {
@@ -3261,8 +3261,8 @@ function employeeOverview() {
         ${todayRemote?.status !== "approved" && todayRemote?.status !== "pending" ? `<button type="button" class="button small outline" id="error-request-remote">Request Remote Approval</button>` : ""}
       </div>` : ""}
       <p class="attendance-guidance">${state.language === "hi"
-        ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। चेक-आउट केवल दोपहर 12:00 – 2:00 बजे या शाम 7:00 बजे के बाद ही होगा (चेक-इन के 15 मिनट बाद; आपात स्थिति में एडमिन मंज़ूरी से कभी भी)।`
-        : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Check-out is allowed only between 12:00 PM – 2:00 PM (half-day) or after 7:00 PM (min 15 min after check-in, or anytime with Admin remote approval). Overtime starts after 7:00 PM once the full 10-hour shift is worked.`}</p>
+        ? `शिफ़्ट शुरू होने के बाद भी चेक-इन कर सकते हैं। ${Number(shift?.graceMinutes || 0)} मिनट की छूट अवधि के बाद आने पर देर से उपस्थिति दर्ज होगी। लंच 1:00 – 2:00 PM है; चेक-आउट केवल दोपहर 1:00 – 2:15 PM (हाफ़-डे) या शाम 7:00 बजे के बाद ही होगा (चेक-इन के 15 मिनट बाद; आपात स्थिति में एडमिन मंज़ूरी से कभी भी)।`
+        : `You can check in after your shift starts. Arrivals after the ${Number(shift?.graceMinutes || 0)}-minute grace period are marked late. Lunch is 1:00 – 2:00 PM; check-out is allowed only between 1:00 PM – 2:15 PM (half-day) or after 7:00 PM (min 15 min after check-in, or anytime with Admin remote approval). Overtime starts after 7:00 PM once the full 10-hour shift is worked.`}</p>
       <div class="time-cards"><div><span>CHECK IN</span><b>${todayRecord ? timeLabel(todayRecord.checkIn) : "--:--"}</b></div><div><span>CHECK OUT</span><b>${todayRecord?.checkOut ? timeLabel(todayRecord.checkOut) : "--:--"}</b></div><div><span>SHIFT</span><b><span class="shift-time-range">${escapeHtml(shiftTimeLabel(shift?.startTime))}${shift ? ` – ${escapeHtml(shiftTimeLabel(shift.endTime))}` : ""}</span></b></div><div><span>OVERTIME</span><b>${todayRecord?.checkOut ? formatOvertime(overtimeMinutes(todayRecord, state.profile)) : "—"}</b></div></div>
       ${todayRecord && !todayRecord.checkOut ? `<div id="live-shift-timer" class="live-shift-timer" data-checkin-ms="${todayRecord.checkIn.toDate().getTime()}" data-work-date="${escapeHtml(attendanceDate(todayRecord))}" data-remote-approved="${remoteOkToday ? "1" : "0"}" data-shift-start="${escapeHtml(shift.startTime)}" data-shift-end="${escapeHtml(shift.endTime)}"><div class="live-timer-row"><div><small>ELAPSED TIME</small><b id="timer-elapsed">00:00:00</b></div><div><small id="timer-rem-label">REMAINING</small><b id="timer-remaining">--:--:--</b></div></div><div class="live-timer-track"><span id="timer-progress"></span></div></div>` : ""}
       ${checkOutStatus ? `<div id="checkout-window-note" class="checkout-window-note ${checkOutStatus.allowed ? "is-open" : "is-locked"}" role="status">${escapeHtml(checkOutStatus.shortLabel)}</div>` : ""}
@@ -5902,7 +5902,7 @@ async function checkOut() {
     const { geofence, remoteApproved, strict } = geoCtx;
     const winStatus = getCheckOutWindowStatus(record, new Date(), remoteApproved);
     if (!winStatus.allowed) {
-      throw new Error(winStatus.reason || "Check-out is allowed only between 12:00 PM – 2:00 PM or after 7:00 PM (min 15 min after check-in).");
+      throw new Error(winStatus.reason || "Check-out is allowed only between 1:00 PM – 2:15 PM (lunch/half-day) or after 7:00 PM (min 15 min after check-in).");
     }
     const locationResult = await getOptionalCheckinLocation();
     lastLoc = locationResult.location;
@@ -5953,7 +5953,7 @@ async function checkOut() {
         : "Checked out. Have a great day!");
   } catch (error) {
     const detailed = error?.code === "permission-denied"
-      ? "Check-out was blocked by server rules. Check-out is allowed only 12:00 PM – 2:00 PM or after 7:00 PM (min 15 min after check-in) inside the 300m factory fence, or with Admin Remote Approval."
+      ? "Check-out was blocked by server rules. Check-out is allowed only 1:00 PM – 2:15 PM or after 7:00 PM (min 15 min after check-in) inside the 300m factory fence, or with Admin Remote Approval."
       : errorMessage(error);
     state.lastCheckError = {
       title: "Check-out blocked",
